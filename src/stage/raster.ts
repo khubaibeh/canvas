@@ -1,6 +1,6 @@
 import type { View } from "../api.ts"
 import type { Board, Frame } from "../board/frame.ts"
-import type { Camera } from "../camera/camera.ts"
+import { type Camera, type PixelGrid, pixelGrid } from "../camera/camera.ts"
 import { type Capturer, type TileRequest, tilePx } from "../capture/capture.ts"
 import type { ProbeIndex } from "../capture/probe.ts"
 import { TileCache, type TileEntry } from "../tiles/cache.ts"
@@ -10,6 +10,26 @@ import { TileQueue } from "../tiles/queue.ts"
 const zoomSettleMs = 150
 const maxWants = 96
 const imageScale = 1
+
+interface PixelBox {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
+const pixelBox = (grid: PixelGrid, x0: number, y0: number, x1: number, y1: number): PixelBox => {
+  const left = grid.at(x0)
+  const top = grid.at(y0)
+  return { x: grid.ox + left, y: grid.oy + top, width: grid.at(x1) - left, height: grid.at(y1) - top }
+}
+
+const frameBox = (grid: PixelGrid, frame: Frame): PixelBox => pixelBox(grid, frame.x, frame.y, frame.x + frame.width, frame.y + frame.height)
+
+const tileEnd = (start: number, pixels: number, scale: number, length: number): number => {
+  const end = start + pixels / scale
+  return Math.abs(end - length) * scale <= 1 ? length : end
+}
 
 export interface RasterOptions {
   readonly memoryMB: number
@@ -110,6 +130,8 @@ export class RasterStage {
     this.dpr = dpr
     this.canvas.width = Math.max(1, Math.round(width * dpr))
     this.canvas.height = Math.max(1, Math.round(height * dpr))
+    this.canvas.style.width = `${this.canvas.width / dpr}px`
+    this.canvas.style.height = `${this.canvas.height / dpr}px`
     this.settled = bucketFor(this.camera.view.zoom, dpr)
     this.invalidate()
   }
@@ -139,7 +161,7 @@ export class RasterStage {
 
   private render(): void {
     const view = this.camera.view
-    const k = view.zoom * this.dpr
+    const grid = pixelGrid(view, this.dpr)
     const ctx = this.ctx
     this.cache.nextTick()
     ctx.setTransform(1, 0, 0, 1, 0, 0)
@@ -158,14 +180,14 @@ export class RasterStage {
       if (!touches(frame, box)) continue
       placed.push(frame)
       if (frame.tiling === "none" || !this.options.canTile(frame)) {
-        this.drawPlaceholder(frame, view, k)
+        this.drawPlaceholder(frame, grid)
         continue
       }
       const overview = overviewScale(frame)
       const scale = Math.max(frame.tiling === "image" ? imageScale : this.settled, overview)
       const base = this.cache.get(frame.id, overview, 0, 0)
       if (base === undefined || base.rev !== frame.rev) overviews.push({ frame, scale: overview, col: 0, row: 0 })
-      this.drawFrame(frame, scale, overview, base, view, k, box, cx, cy, visible)
+      this.drawFrame(frame, scale, overview, base, grid, box, cx, cy, visible)
       const world = tilePx / scale
       const grown = tileRange(frame, scale, { x0: box.x0 - world, y0: box.y0 - world, x1: box.x1 + world, y1: box.y1 + world })
       const inner = tileRange(frame, scale, box)
@@ -189,7 +211,7 @@ export class RasterStage {
         }
       }
     }
-    this.drawEdges(placed, view, k)
+    this.drawEdges(placed, grid)
     this.probes.want(placed)
     const later = overviews.length === 0 && visible.length === 0 ? [...ahead, ...ring] : ring
     const byDistance = (a: Want, b: Want): number => a.distance - b.distance
@@ -206,14 +228,12 @@ export class RasterStage {
     scale: number,
     overview: number,
     base: TileEntry | undefined,
-    view: View,
-    k: number,
+    grid: PixelGrid,
     box: WorldBox,
     cx: number,
     cy: number,
     visible: Array<Want>
   ): void {
-    const ctx = this.ctx
     const range = tileRange(frame, scale, box)
     if (range === null) return
     const exact: Array<readonly [number, number, TileEntry]> = []
@@ -226,54 +246,46 @@ export class RasterStage {
       }
     }
     if (gaps.length > 0) {
-      const x0 = Math.round((frame.x - view.x) * k)
-      const y0 = Math.round((frame.y - view.y) * k)
-      ctx.fillStyle = this.frameColor
-      ctx.fillRect(x0, y0, Math.round((frame.x + frame.width - view.x) * k) - x0, Math.round((frame.y + frame.height - view.y) * k) - y0)
-      if (base !== undefined && scale !== overview) this.drawTile(frame, overview, 0, 0, base.bitmap, view, k)
+      this.drawPlaceholder(frame, grid)
+      if (base !== undefined && scale !== overview) this.drawTile(frame, overview, 0, 0, base.bitmap, grid)
       for (const [col, row, stale] of gaps) {
-        this.drawFallback(frame, scale, overview, col, row, view, k)
-        if (stale !== undefined) this.drawTile(frame, scale, col, row, stale.bitmap, view, k)
+        this.drawFallback(frame, scale, overview, col, row, grid)
+        if (stale !== undefined) this.drawTile(frame, scale, col, row, stale.bitmap, grid)
         visible.push({ request: { frame, scale, col, row }, distance: this.distance(frame, scale, col, row, cx, cy) })
       }
     }
-    for (const [col, row, entry] of exact) this.drawTile(frame, scale, col, row, entry.bitmap, view, k)
+    for (const [col, row, entry] of exact) this.drawTile(frame, scale, col, row, entry.bitmap, grid)
   }
 
-  private drawEdges(frames: ReadonlyArray<Frame>, view: View, k: number): void {
+  private drawEdges(frames: ReadonlyArray<Frame>, grid: PixelGrid): void {
     const ctx = this.ctx
     ctx.strokeStyle = this.edgeColor
     ctx.lineWidth = 1
     ctx.beginPath()
     for (const frame of frames) {
-      const x0 = Math.round((frame.x - view.x) * k)
-      const y0 = Math.round((frame.y - view.y) * k)
-      const x1 = Math.round((frame.x + frame.width - view.x) * k)
-      const y1 = Math.round((frame.y + frame.height - view.y) * k)
-      ctx.rect(x0 - 0.5, y0 - 0.5, x1 - x0 + 1, y1 - y0 + 1)
+      const { x, y, width, height } = frameBox(grid, frame)
+      ctx.rect(x - 0.5, y - 0.5, width + 1, height + 1)
     }
     ctx.stroke()
   }
 
-  private drawPlaceholder(frame: Frame, view: View, k: number): void {
-    const x0 = Math.round((frame.x - view.x) * k)
-    const y0 = Math.round((frame.y - view.y) * k)
+  private drawPlaceholder(frame: Frame, grid: PixelGrid): void {
+    const { x, y, width, height } = frameBox(grid, frame)
     this.ctx.fillStyle = this.frameColor
-    this.ctx.fillRect(x0, y0, Math.round((frame.x + frame.width - view.x) * k) - x0, Math.round((frame.y + frame.height - view.y) * k) - y0)
+    this.ctx.fillRect(x, y, width, height)
   }
 
-  private drawTile(frame: Frame, scale: number, col: number, row: number, bitmap: ImageBitmap, view: View, k: number): void {
+  private drawTile(frame: Frame, scale: number, col: number, row: number, bitmap: ImageBitmap, grid: PixelGrid): void {
     const world = tilePx / scale
-    const wx = frame.x + col * world - view.x
-    const wy = frame.y + row * world - view.y
-    const x0 = Math.round(wx * k)
-    const y0 = Math.round(wy * k)
-    const w = Math.round((wx + (world * bitmap.width) / tilePx) * k) - x0
-    const h = Math.round((wy + (world * bitmap.height) / tilePx) * k) - y0
-    this.ctx.drawImage(bitmap, x0, y0, w, h)
+    const left = col * world
+    const top = row * world
+    const right = tileEnd(left, bitmap.width, scale, frame.width)
+    const bottom = tileEnd(top, bitmap.height, scale, frame.height)
+    const { x, y, width, height } = pixelBox(grid, frame.x + left, frame.y + top, frame.x + right, frame.y + bottom)
+    this.ctx.drawImage(bitmap, x, y, width, height)
   }
 
-  private drawFallback(frame: Frame, scale: number, overview: number, col: number, row: number, view: View, k: number): void {
+  private drawFallback(frame: Frame, scale: number, overview: number, col: number, row: number, grid: PixelGrid): void {
     const ctx = this.ctx
     const world = tilePx / scale
     const left = col * world
@@ -291,15 +303,14 @@ export class RasterStage {
           const entry = this.cache.get(frame.id, other, c, r)
           if (entry === undefined) continue
           if (!clipped) {
-            const x0 = Math.round((frame.x + left - view.x) * k)
-            const y0 = Math.round((frame.y + top - view.y) * k)
+            const { x, y, width, height } = pixelBox(grid, frame.x + left, frame.y + top, frame.x + left + world, frame.y + top + world)
             ctx.save()
             ctx.beginPath()
-            ctx.rect(x0, y0, Math.round((frame.x + left + world - view.x) * k) - x0, Math.round((frame.y + top + world - view.y) * k) - y0)
+            ctx.rect(x, y, width, height)
             ctx.clip()
             clipped = true
           }
-          this.drawTile(frame, other, c, r, entry.bitmap, view, k)
+          this.drawTile(frame, other, c, r, entry.bitmap, grid)
         }
       }
     }

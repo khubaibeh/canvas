@@ -39,6 +39,17 @@ export const toScreen = (view: View, x: number, y: number): { readonly x: number
   y: (y - view.y) * view.zoom
 })
 
+export interface PixelGrid {
+  readonly ox: number
+  readonly oy: number
+  readonly at: (world: number) => number
+}
+
+export const pixelGrid = (view: View, dpr: number): PixelGrid => {
+  const k = view.zoom * dpr
+  return { ox: Math.round(-view.x * k), oy: Math.round(-view.y * k), at: (world) => Math.round(world * k) }
+}
+
 const ease = (t: number): number => 1 - Math.pow(1 - t, 3)
 
 const blend = (from: View, to: View, t: number, width: number, height: number): View => {

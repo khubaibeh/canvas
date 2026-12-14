@@ -1,6 +1,6 @@
 .fb-host{background:var(--fb-canvas);color-scheme:light}
 .fb-host[data-fb-theme="dark"]{color-scheme:dark}
-.fb-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.fb-canvas{position:absolute;left:0;top:0;display:block}
 .fb-live{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .fb-live-frame{position:absolute;left:0;top:0;border:0;transform-origin:0 0;pointer-events:none;opacity:0}
 .fb-live-frame.ready{opacity:1}

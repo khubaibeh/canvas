@@ -1,4 +1,5 @@
 import type { App, FrameView, Status } from "../api.ts"
+import { pixelGrid } from "../camera/camera.ts"
 import { actionOf, button, el, watchSize } from "./dom.ts"
 import { icons } from "./icons.ts"
 import { frameLabel } from "./label.ts"
@@ -111,8 +112,8 @@ export const mountChrome = (ui: HTMLElement, app: App, state: UiState, actions: 
   let queued = false
   let active: string | null = null
   let hideTimer = 0
-  const dpr = Math.max(1, window.devicePixelRatio)
-  const snap = (value: number): number => Math.round(value * dpr) / dpr
+  let dpr = window.devicePixelRatio
+  let grid = pixelGrid(app.view(), dpr)
 
   const makeSlot = (): Slot => {
     const node = el("div", "fb-fc")
@@ -186,11 +187,11 @@ export const mountChrome = (ui: HTMLElement, app: App, state: UiState, actions: 
   const placeBox = (node: HTMLElement, id: string): void => {
     const i = index.get(id)
     if (i === undefined) return
-    const left = snap((rx[i] ?? 0) * zoom)
-    const top = snap((ry[i] ?? 0) * zoom)
-    node.style.transform = `translate(${left}px,${top}px)`
-    node.style.width = `${snap(((rx[i] ?? 0) + (rw[i] ?? 0)) * zoom) - left}px`
-    node.style.height = `${snap(((ry[i] ?? 0) + (rh[i] ?? 0)) * zoom) - top}px`
+    const left = grid.at(rx[i] ?? 0)
+    const top = grid.at(ry[i] ?? 0)
+    node.style.transform = `translate(${left / dpr}px,${top / dpr}px)`
+    node.style.width = `${(grid.at((rx[i] ?? 0) + (rw[i] ?? 0)) - left) / dpr}px`
+    node.style.height = `${(grid.at((ry[i] ?? 0) + (rh[i] ?? 0)) - top) / dpr}px`
   }
 
   const paintShell = (): void => {
@@ -250,21 +251,24 @@ export const mountChrome = (ui: HTMLElement, app: App, state: UiState, actions: 
     queued = false
     const z = app.view().zoom
     const origin = app.toScreen(0, 0)
-    const ox = snap(origin.x)
-    const oy = snap(origin.y)
+    const scaled = dpr !== window.devicePixelRatio
+    dpr = window.devicePixelRatio
+    grid = pixelGrid(app.view(), dpr)
+    const ox = grid.ox / dpr
+    const oy = grid.oy / dpr
     if (ox !== worldX || oy !== worldY) {
       worldX = ox
       worldY = oy
       world.style.transform = `translate(${ox}px,${oy}px)`
     }
-    const zoomed = z !== zoom
+    const zoomed = scaled || z !== zoom
     if (zoomed) {
       zoom = z
       for (const label of labels) {
         const room = label.room * z
         const fits = room >= labelMin
         if (label.el.hidden === fits) label.el.hidden = !fits
-        if (fits) label.el.style.transform = `translate(${snap(label.x * z)}px,${snap(label.y * z) - Math.round(Math.min(labelLift, room))}px)`
+        if (fits) label.el.style.transform = `translate(${grid.at(label.x) / dpr}px,${grid.at(label.y) / dpr - Math.round(Math.min(labelLift, room))}px)`
       }
       if (active !== null) {
         placeBox(shell, active)
@@ -284,17 +288,17 @@ export const mountChrome = (ui: HTMLElement, app: App, state: UiState, actions: 
       if (left > x1 || top > y1 || left + (rw[i] ?? 0) < x0 || top + (rh[i] ?? 0) < y0) continue
       const slot = slotOf[i] ?? bind(i)
       slot.seen = mark
-      const sx = snap(left * z)
-      const sy = snap(top * z)
-      if (sx !== slot.x || sy !== slot.y) {
+      const sx = grid.at(left)
+      const sy = grid.at(top)
+      if (scaled || sx !== slot.x || sy !== slot.y) {
         slot.x = sx
         slot.y = sy
-        slot.el.style.transform = `translate(${sx}px,${sy}px)`
+        slot.el.style.transform = `translate(${sx / dpr}px,${sy / dpr}px)`
       }
-      if (slot.z !== z) {
+      if (zoomed || slot.z !== z) {
         slot.z = z
-        slot.el.style.width = `${snap((left + (rw[i] ?? 0)) * z) - sx}px`
-        slot.el.style.setProperty("--fb-sh", `${snap((top + (rh[i] ?? 0)) * z) - sy}px`)
+        slot.el.style.width = `${(grid.at(left + (rw[i] ?? 0)) - sx) / dpr}px`
+        slot.el.style.setProperty("--fb-sh", `${(grid.at(top + (rh[i] ?? 0)) - sy) / dpr}px`)
       }
       const mini = (rw[i] ?? 0) * z < miniWidth
       if (mini !== slot.mini) {

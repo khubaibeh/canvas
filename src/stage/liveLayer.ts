@@ -1,6 +1,6 @@
 import type { View } from "../api.ts"
 import type { Frame, FrameId } from "../board/frame.ts"
-import type { Camera } from "../camera/camera.ts"
+import { type Camera, pixelGrid } from "../camera/camera.ts"
 import type { Channel } from "../runtime/channel.ts"
 import type { Command, Report } from "../runtime/frameScript.ts"
 import { applyDoc, type FrameDoc, loadDoc } from "../runtime/load.ts"
@@ -188,12 +188,16 @@ export class LiveLayer {
   }
 
   private place(view: View): void {
-    const dpr = Math.max(1, window.devicePixelRatio)
-    const snap = (value: number): number => Math.round(value * dpr) / dpr
+    const dpr = window.devicePixelRatio
+    const { ox, oy, at } = pixelGrid(view, dpr)
     for (const { frame, iframe } of this.shown.values()) {
       iframe.style.width = `${frame.width}px`
       iframe.style.height = `${frame.height}px`
-      iframe.style.transform = `translate(${snap((frame.x - view.x) * view.zoom)}px, ${snap((frame.y - view.y) * view.zoom)}px) scale(${view.zoom})`
+      const left = at(frame.x)
+      const top = at(frame.y)
+      const width = (at(frame.x + frame.width) - left) / dpr
+      const height = (at(frame.y + frame.height) - top) / dpr
+      iframe.style.transform = `translate(${(ox + left) / dpr}px, ${(oy + top) / dpr}px) scale(${width / frame.width}, ${height / frame.height})`
     }
   }
 }
