@@ -1,0 +1,308 @@
+import type { View } from "../api.ts"
+import type { Board, Frame } from "../board/frame.ts"
+import type { Camera } from "../camera/camera.ts"
+import { type Capturer, type TileRequest, tilePx } from "../capture/capture.ts"
+import type { ProbeIndex } from "../capture/probe.ts"
+import { TileCache, type TileEntry } from "../tiles/cache.ts"
+import { bucketFor, neighborScales, overviewScale, scaleAbove, tileRange, touches, type WorldBox } from "../tiles/grid.ts"
+import { TileQueue } from "../tiles/queue.ts"
+
+const zoomSettleMs = 150
+const maxWants = 96
+const imageScale = 1
+
+export interface RasterOptions {
+  readonly memoryMB: number
+  readonly capturerOf: (frame: Frame) => Capturer | null
+  readonly canTile: (frame: Frame) => boolean
+  readonly changed: () => void
+}
+
+interface Want {
+  readonly request: TileRequest
+  readonly distance: number
+}
+
+export class RasterStage {
+  private readonly canvas: HTMLCanvasElement
+  private readonly ctx: CanvasRenderingContext2D
+  private readonly camera: Camera
+  private readonly probes: ProbeIndex
+  private readonly options: RasterOptions
+  private readonly cache: TileCache
+  private readonly queue: TileQueue
+  private board: Board
+  private frameColor = "#2a2a2a"
+  private edgeColor = "transparent"
+  private width = 1
+  private height = 1
+  private dpr = 1
+  private settled: number
+  private settleTimer: ReturnType<typeof setTimeout> | null = null
+  private raf = 0
+  private closed = false
+  private readonly unwatch: () => void
+
+  constructor(canvas: HTMLCanvasElement, camera: Camera, probes: ProbeIndex, board: Board, options: RasterOptions) {
+    const ctx = canvas.getContext("2d")
+    if (ctx === null) throw new Error("no 2d context")
+    this.canvas = canvas
+    this.ctx = ctx
+    this.camera = camera
+    this.probes = probes
+    this.options = options
+    this.board = board
+    this.cache = new TileCache(options.memoryMB * 1024 * 1024)
+    this.settled = bucketFor(camera.view.zoom, this.dpr)
+    this.queue = new TileQueue(options.capturerOf, this.cache, () => {
+      this.invalidate()
+      options.changed()
+    })
+    this.unwatch = camera.watch((view, zooming) => this.viewChanged(view, zooming))
+  }
+
+  get tiles(): number {
+    return this.cache.size
+  }
+
+  get bytes(): number {
+    return this.cache.bytes
+  }
+
+  destroy(): void {
+    this.closed = true
+    this.unwatch()
+    if (this.settleTimer !== null) clearTimeout(this.settleTimer)
+    if (this.raf !== 0) cancelAnimationFrame(this.raf)
+    this.queue.want([])
+    this.cache.clear()
+  }
+
+  restyle(): void {
+    const style = getComputedStyle(this.canvas)
+    const color = style.getPropertyValue("--fb-frame").trim()
+    const edge = style.getPropertyValue("--fb-edge").trim()
+    if (color !== "") this.frameColor = color
+    if (edge !== "") this.edgeColor = edge
+    this.invalidate()
+  }
+
+  setBoard(board: Board): void {
+    for (const frame of this.board.frames) {
+      const next = board.byId.get(frame.id)
+      if (next === undefined) {
+        this.queue.forget(frame)
+        this.cache.dropFrame(frame.id)
+      } else if (next.capture !== frame.capture) {
+        this.queue.forget(frame)
+        this.cache.dropFrame(frame.id)
+      } else if (next.rev !== frame.rev) {
+        this.queue.forget(frame)
+      }
+    }
+    this.board = board
+    this.invalidate()
+  }
+
+  resize(width: number, height: number, dpr: number): void {
+    this.width = width
+    this.height = height
+    this.dpr = dpr
+    this.canvas.width = Math.max(1, Math.round(width * dpr))
+    this.canvas.height = Math.max(1, Math.round(height * dpr))
+    this.settled = bucketFor(this.camera.view.zoom, dpr)
+    this.invalidate()
+  }
+
+  private viewChanged(view: View, zooming: boolean): void {
+    const ideal = bucketFor(view.zoom, this.dpr)
+    if (zooming) {
+      if (ideal > this.settled) this.settled = ideal
+      if (this.settleTimer !== null) clearTimeout(this.settleTimer)
+      this.settleTimer = setTimeout(() => {
+        this.settleTimer = null
+        this.settled = bucketFor(this.camera.view.zoom, this.dpr)
+        this.invalidate()
+      }, zoomSettleMs)
+    }
+    if (!zooming && this.settleTimer === null) this.settled = ideal
+    this.invalidate()
+  }
+
+  invalidate(): void {
+    if (this.closed || this.raf !== 0) return
+    this.raf = requestAnimationFrame(() => {
+      this.raf = 0
+      this.render()
+    })
+  }
+
+  private render(): void {
+    const view = this.camera.view
+    const k = view.zoom * this.dpr
+    const ctx = this.ctx
+    this.cache.nextTick()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = "medium"
+    const box: WorldBox = { x0: view.x, y0: view.y, x1: view.x + this.width / view.zoom, y1: view.y + this.height / view.zoom }
+    const cx = (box.x0 + box.x1) / 2
+    const cy = (box.y0 + box.y1) / 2
+    const overviews: Array<TileRequest> = []
+    const visible: Array<Want> = []
+    const ring: Array<Want> = []
+    const ahead: Array<Want> = []
+    const placed: Array<Frame> = []
+    for (const frame of this.board.frames) {
+      if (!touches(frame, box)) continue
+      placed.push(frame)
+      if (frame.tiling === "none" || !this.options.canTile(frame)) {
+        this.drawPlaceholder(frame, view, k)
+        continue
+      }
+      const overview = overviewScale(frame)
+      const scale = Math.max(frame.tiling === "image" ? imageScale : this.settled, overview)
+      const base = this.cache.get(frame.id, overview, 0, 0)
+      if (base === undefined || base.rev !== frame.rev) overviews.push({ frame, scale: overview, col: 0, row: 0 })
+      this.drawFrame(frame, scale, overview, base, view, k, box, cx, cy, visible)
+      const world = tilePx / scale
+      const grown = tileRange(frame, scale, { x0: box.x0 - world, y0: box.y0 - world, x1: box.x1 + world, y1: box.y1 + world })
+      const inner = tileRange(frame, scale, box)
+      if (grown === null || inner === null) continue
+      const up = scaleAbove(scale)
+      const next = frame.tiling === "image" || up === scale ? null : tileRange(frame, up, box)
+      if (next !== null) {
+        for (let row = next.r0; row <= next.r1; row++) {
+          for (let col = next.c0; col <= next.c1; col++) {
+            const entry = this.cache.get(frame.id, up, col, row)
+            if (entry === undefined || entry.rev !== frame.rev) ahead.push({ request: { frame, scale: up, col, row }, distance: this.distance(frame, up, col, row, cx, cy) })
+          }
+        }
+      }
+      for (let row = grown.r0; row <= grown.r1; row++) {
+        for (let col = grown.c0; col <= grown.c1; col++) {
+          if (col >= inner.c0 && col <= inner.c1 && row >= inner.r0 && row <= inner.r1) continue
+          const entry = this.cache.get(frame.id, scale, col, row)
+          if (entry !== undefined && entry.rev === frame.rev) continue
+          ring.push({ request: { frame, scale, col, row }, distance: this.distance(frame, scale, col, row, cx, cy) })
+        }
+      }
+    }
+    this.drawEdges(placed, view, k)
+    this.probes.want(placed)
+    const later = overviews.length === 0 && visible.length === 0 ? [...ahead, ...ring] : ring
+    const byDistance = (a: Want, b: Want): number => a.distance - b.distance
+    this.queue.want([...overviews, ...[...visible.sort(byDistance), ...later.sort(byDistance)].map((want) => want.request)].slice(0, maxWants))
+  }
+
+  private distance(frame: Frame, scale: number, col: number, row: number, cx: number, cy: number): number {
+    const world = tilePx / scale
+    return Math.hypot(frame.x + (col + 0.5) * world - cx, frame.y + (row + 0.5) * world - cy)
+  }
+
+  private drawFrame(
+    frame: Frame,
+    scale: number,
+    overview: number,
+    base: TileEntry | undefined,
+    view: View,
+    k: number,
+    box: WorldBox,
+    cx: number,
+    cy: number,
+    visible: Array<Want>
+  ): void {
+    const ctx = this.ctx
+    const range = tileRange(frame, scale, box)
+    if (range === null) return
+    const exact: Array<readonly [number, number, TileEntry]> = []
+    const gaps: Array<readonly [number, number, TileEntry | undefined]> = []
+    for (let row = range.r0; row <= range.r1; row++) {
+      for (let col = range.c0; col <= range.c1; col++) {
+        const entry = this.cache.get(frame.id, scale, col, row)
+        if (entry !== undefined && entry.rev === frame.rev) exact.push([col, row, entry])
+        else gaps.push([col, row, entry])
+      }
+    }
+    if (gaps.length > 0) {
+      const x0 = Math.round((frame.x - view.x) * k)
+      const y0 = Math.round((frame.y - view.y) * k)
+      ctx.fillStyle = this.frameColor
+      ctx.fillRect(x0, y0, Math.round((frame.x + frame.width - view.x) * k) - x0, Math.round((frame.y + frame.height - view.y) * k) - y0)
+      if (base !== undefined && scale !== overview) this.drawTile(frame, overview, 0, 0, base.bitmap, view, k)
+      for (const [col, row, stale] of gaps) {
+        this.drawFallback(frame, scale, overview, col, row, view, k)
+        if (stale !== undefined) this.drawTile(frame, scale, col, row, stale.bitmap, view, k)
+        visible.push({ request: { frame, scale, col, row }, distance: this.distance(frame, scale, col, row, cx, cy) })
+      }
+    }
+    for (const [col, row, entry] of exact) this.drawTile(frame, scale, col, row, entry.bitmap, view, k)
+  }
+
+  private drawEdges(frames: ReadonlyArray<Frame>, view: View, k: number): void {
+    const ctx = this.ctx
+    ctx.strokeStyle = this.edgeColor
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    for (const frame of frames) {
+      const x0 = Math.round((frame.x - view.x) * k)
+      const y0 = Math.round((frame.y - view.y) * k)
+      const x1 = Math.round((frame.x + frame.width - view.x) * k)
+      const y1 = Math.round((frame.y + frame.height - view.y) * k)
+      ctx.rect(x0 - 0.5, y0 - 0.5, x1 - x0 + 1, y1 - y0 + 1)
+    }
+    ctx.stroke()
+  }
+
+  private drawPlaceholder(frame: Frame, view: View, k: number): void {
+    const x0 = Math.round((frame.x - view.x) * k)
+    const y0 = Math.round((frame.y - view.y) * k)
+    this.ctx.fillStyle = this.frameColor
+    this.ctx.fillRect(x0, y0, Math.round((frame.x + frame.width - view.x) * k) - x0, Math.round((frame.y + frame.height - view.y) * k) - y0)
+  }
+
+  private drawTile(frame: Frame, scale: number, col: number, row: number, bitmap: ImageBitmap, view: View, k: number): void {
+    const world = tilePx / scale
+    const wx = frame.x + col * world - view.x
+    const wy = frame.y + row * world - view.y
+    const x0 = Math.round(wx * k)
+    const y0 = Math.round(wy * k)
+    const w = Math.round((wx + (world * bitmap.width) / tilePx) * k) - x0
+    const h = Math.round((wy + (world * bitmap.height) / tilePx) * k) - y0
+    this.ctx.drawImage(bitmap, x0, y0, w, h)
+  }
+
+  private drawFallback(frame: Frame, scale: number, overview: number, col: number, row: number, view: View, k: number): void {
+    const ctx = this.ctx
+    const world = tilePx / scale
+    const left = col * world
+    const top = row * world
+    let clipped = false
+    for (const other of neighborScales(scale)) {
+      if (other <= overview) continue
+      const otherWorld = tilePx / other
+      const c0 = Math.floor(left / otherWorld)
+      const c1 = Math.floor((left + world - 1e-6) / otherWorld)
+      const r0 = Math.floor(top / otherWorld)
+      const r1 = Math.floor((top + world - 1e-6) / otherWorld)
+      for (let r = r0; r <= r1; r++) {
+        for (let c = c0; c <= c1; c++) {
+          const entry = this.cache.get(frame.id, other, c, r)
+          if (entry === undefined) continue
+          if (!clipped) {
+            const x0 = Math.round((frame.x + left - view.x) * k)
+            const y0 = Math.round((frame.y + top - view.y) * k)
+            ctx.save()
+            ctx.beginPath()
+            ctx.rect(x0, y0, Math.round((frame.x + left + world - view.x) * k) - x0, Math.round((frame.y + top + world - view.y) * k) - y0)
+            ctx.clip()
+            clipped = true
+          }
+          this.drawTile(frame, other, c, r, entry.bitmap, view, k)
+        }
+      }
+    }
+    if (clipped) ctx.restore()
+  }
+}

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="frame" content="width=1440, height=1120">
+<title>Workspace</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared.css">
+<style>
+.menu{position:relative}
+.menu > button{all:unset;cursor:pointer;color:var(--dim);display:inline-flex;align-items:center;gap:6px}
+.menu:hover > button,.menu:focus-within > button{color:var(--text)}
+.drop{position:absolute;left:-20px;top:calc(100% + 14px);width:420px;padding:10px;border-radius:14px;display:grid;grid-template-columns:1fr 1fr;gap:4px;opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .18s,transform .18s;z-index:5}
+.menu:hover .drop,.menu:focus-within .drop{opacity:1;transform:none;pointer-events:auto}
+.drop a{display:grid;gap:2px;padding:12px;border-radius:10px;transition:background .15s}
+.drop a:hover{background:rgba(255,255,255,.05)}
+.drop a b{font-weight:600}
+.drop a span{font-size:13px;color:var(--dim)}
+.page{display:grid;grid-template-columns:1fr 360px;gap:24px;padding:48px 64px}
+.head{display:flex;align-items:end;justify-content:space-between;margin-bottom:28px}
+.tabs{display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--panel);border:1px solid var(--line);width:max-content}
+.tabs button{all:unset;cursor:pointer;padding:8px 16px;border-radius:9px;color:var(--dim);font-weight:500;transition:background .2s,color .2s}
+.tabs button.on{background:rgba(124,92,255,.18);color:var(--text)}
+.panel{display:none;margin-top:20px;gap:14px}
+.panel.on{display:grid}
+.item{display:flex;align-items:center;gap:16px;transition:transform .2s,border-color .2s}
+.item:hover{transform:translateY(-2px);border-color:rgba(124,92,255,.5)}
+.item .ic{width:42px;height:42px;border-radius:12px;background:rgba(124,92,255,.15);display:grid;place-items:center;color:#b9a8ff;font-weight:700}
+.item .grow{flex:1}
+.switch{position:relative;width:42px;height:24px}
+.switch input{position:absolute;opacity:0;inset:0;cursor:pointer;z-index:1}
+.switch i{position:absolute;inset:0;border-radius:99px;background:var(--line);transition:background .2s}
+.switch i::after{content:"";position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s}
+.switch input:checked + i{background:var(--accent)}
+.switch input:checked + i::after{transform:translateX(18px)}
+details{border-bottom:1px solid var(--line);padding:14px 0}
+details summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between}
+details summary::after{content:"+";color:var(--dim)}
+details[open] summary::after{content:"−"}
+details p{margin-top:10px;color:var(--dim)}
+.scrim{position:fixed;inset:0;background:rgba(5,7,10,.6);display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .2s}
+.scrim.on{opacity:1;pointer-events:auto}
+.dialog{width:460px;display:grid;gap:16px;transform:scale(.96);transition:transform .2s}
+.scrim.on .dialog{transform:none}
+.dialog input{height:42px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit}
+.toast{position:fixed;right:32px;bottom:32px;padding:14px 18px;border-radius:12px;display:none;align-items:center;gap:10px}
+.toast.on{display:flex;animation:pop .35s cubic-bezier(.2,.8,.2,1.2)}
+@keyframes pop{from{opacity:0;transform:translateY(16px) scale(.96)}}
+.toast i{width:8px;height:8px;border-radius:50%;background:var(--accent2)}
+</style>
+</head>
+<body>
+<nav class="nav">
+  <a class="logo" href="home.html"><i></i>Lattice</a>
+  <div class="links">
+    <div class="menu">
+      <button>Product ▾</button>
+      <div class="drop glass">
+        <a href="dashboard.html"><b>Dashboard</b><span>Every service at a glance</span></a>
+        <a href="launch.html"><b>Rollouts</b><span>Ship to every region</span></a>
+        <a href="settings.html"><b>Settings</b><span>Teams, keys and limits</span></a>
+        <a href="docs.html"><b>Docs</b><span>Guides and API</span></a>
+      </div>
+    </div>
+    <a href="pricing.html">Pricing</a>
+    <a class="on" href="menu.html">Workspace</a>
+  </div>
+  <div class="grow"></div>
+  <button class="btn primary" id="invite">Invite people</button>
+</nav>
+<main class="page">
+  <section>
+    <div class="head">
+      <div><h2>Workspace</h2><p class="dim">Hover the Product menu, switch tabs, flip a toggle or invite someone.</p></div>
+    </div>
+    <div class="tabs" id="tabs"><button class="on" data-tab="services">Services</button><button data-tab="people">People</button><button data-tab="alerts">Alerts</button></div>
+    <div class="panel on" data-panel="services">
+      <div class="card item"><div class="ic">A</div><div class="grow"><h3>api-gateway</h3><p class="dim">12 instances · eu-west</p></div><label class="switch"><input type="checkbox" checked><i></i></label></div>
+      <div class="card item"><div class="ic">B</div><div class="grow"><h3>billing</h3><p class="dim">4 instances · us-east</p></div><label class="switch"><input type="checkbox" checked><i></i></label></div>
+      <div class="card item"><div class="ic">S</div><div class="grow"><h3>search</h3><p class="dim">8 instances · ap-south</p></div><label class="switch"><input type="checkbox"><i></i></label></div>
+      <div class="card item"><div class="ic">W</div><div class="grow"><h3>webhooks</h3><p class="dim">2 instances · eu-north</p></div><label class="switch"><input type="checkbox" checked><i></i></label></div>
+    </div>
+    <div class="panel" data-panel="people">
+      <div class="card item"><div class="ic">PN</div><div class="grow"><h3>Priya Natarajan</h3><p class="dim">Owner</p></div></div>
+      <div class="card item"><div class="ic">MR</div><div class="grow"><h3>Marco Ruiz</h3><p class="dim">Admin</p></div></div>
+      <div class="card item"><div class="ic">AO</div><div class="grow"><h3>Ana Okafor</h3><p class="dim">Member</p></div></div>
+    </div>
+    <div class="panel" data-panel="alerts">
+      <div class="card item"><div class="ic">!</div><div class="grow"><h3>p95 latency above 400ms</h3><p class="dim">search · 4 minutes ago</p></div></div>
+      <div class="card item"><div class="ic">!</div><div class="grow"><h3>Error rate above 1%</h3><p class="dim">billing · 1 hour ago</p></div></div>
+    </div>
+  </section>
+  <aside class="card">
+    <h3>Questions</h3>
+    <details open><summary>Who can deploy?</summary><p>Owners and admins can deploy to every region. Members deploy to staging only.</p></details>
+    <details><summary>How do rollbacks work?</summary><p>Each release keeps its last good build. One click sends every region back to it.</p></details>
+    <details><summary>Can I limit regions?</summary><p>Yes. Open settings and pick the regions each service may run in.</p></details>
+  </aside>
+</main>
+<div class="scrim" id="scrim">
+  <div class="card dialog">
+    <h3>Invite people</h3>
+    <p class="dim">They get an email with a link to join this workspace.</p>
+    <input placeholder="name@company.com">
+    <div style="display:flex;gap:10px;justify-content:end"><button class="btn" id="cancel">Cancel</button><button class="btn primary" id="send">Send invite</button></div>
+  </div>
+</div>
+<div class="toast glass" id="toast"><i></i>Invite sent</div>
+<script>
+const tabs = document.getElementById("tabs")
+tabs.addEventListener("click", (event) => {
+  const button = event.target.closest("button")
+  if (button === null) return
+  for (const other of tabs.children) other.classList.toggle("on", other === button)
+  for (const panel of document.querySelectorAll(".panel")) panel.classList.toggle("on", panel.dataset.panel === button.dataset.tab)
+})
+const scrim = document.getElementById("scrim")
+const toast = document.getElementById("toast")
+document.getElementById("invite").addEventListener("click", () => scrim.classList.add("on"))
+document.getElementById("cancel").addEventListener("click", () => scrim.classList.remove("on"))
+document.getElementById("send").addEventListener("click", () => {
+  scrim.classList.remove("on")
+  toast.classList.remove("on")
+  void toast.offsetWidth
+  toast.classList.add("on")
+  setTimeout(() => toast.classList.remove("on"), 2400)
+})
+</script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>frameboard</title>
+<style>html,body{margin:0;height:100%;overflow:hidden}</style>
+</head>
+<body>
+<script type="module">
+import { board } from "/src/index.ts"
+
+const params = new URLSearchParams(location.search)
+
+window.app = await board({
+  server: params.has("noserver") ? false : "auto",
+  live: { max: 3 },
+  frames: params.has("auto") ? "auto" : [
+    {
+      title: "Marketing",
+      frames: [
+        { id: "home", src: "designs/home.html", sizes: [[1440, "auto"], "mobile"] },
+        { id: "pricing", src: "designs/pricing.html" },
+        { id: "launch", src: "designs/launch.html" },
+        { id: "docs", src: "designs/docs.html" }
+      ]
+    },
+    {
+      title: "App",
+      frames: [
+        { id: "dashboard", src: "designs/dashboard.html" },
+        { id: "settings", src: "designs/settings.html", reload: "manual" },
+        { id: "menu", src: "designs/menu.html" }
+      ]
+    },
+    {
+      title: "Auth",
+      frames: [
+        { id: "signup", src: "designs/signup.html", states: ["default", "error"] }
+      ]
+    }
+  ]
+})
+</script>
+</body>
+</html>

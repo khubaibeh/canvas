@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="frame" content="width=1440, height=1600">
+<title>Home</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="shared.css">
+<style>
+.hero{position:relative;padding:120px 64px 80px;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:-200px -100px auto auto;width:900px;height:900px;background:radial-gradient(closest-side,rgba(124,92,255,.35),transparent 70%);filter:blur(20px)}
+.hero::after{content:"";position:absolute;left:-200px;top:300px;width:700px;height:700px;background:radial-gradient(closest-side,rgba(34,195,166,.25),transparent 70%)}
+.hero .copy{position:relative;max-width:760px;display:grid;gap:26px}
+.hero p{font-size:20px;color:var(--dim);max-width:600px}
+.hero .ctas{display:flex;gap:14px}
+.shot{position:relative;margin:0 64px;height:520px;border-radius:20px;overflow:hidden;border:1px solid var(--line);box-shadow:0 60px 120px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.04)}
+.shot .bg{position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.03) 0 1px,transparent 1px 48px),repeating-linear-gradient(0deg,rgba(255,255,255,.03) 0 1px,transparent 1px 48px),linear-gradient(135deg,#151a26,#0f121a)}
+.shot .float{position:absolute;padding:18px;border-radius:14px;width:280px}
+.feats{grid-template-columns:repeat(3,1fr);padding:100px 64px}
+.feat .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:rgba(124,92,255,.15);color:#b9a8ff;margin-bottom:16px}
+</style>
+</head>
+<body>
+<nav class="nav">
+  <a class="logo" href="home.html"><i></i>Lattice</a>
+  <div class="links"><a class="on" href="home.html">Product</a><a href="pricing.html">Pricing</a><a href="docs.html">Docs</a></div>
+  <div class="grow"></div>
+  <a class="btn" href="signup.html">Sign in</a>
+  <a class="btn primary" href="signup.html">Start free</a>
+</nav>
+<section class="hero">
+  <div class="copy">
+    <span class="pill"><svg class="icon" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M12 2l3 7h7l-5.5 4.5L18 21l-6-4-6 4 1.5-7.5L2 9h7z"/></svg>New · Live boards</span>
+    <h1>Design in HTML.<br>Ship what you drew.</h1>
+    <p>Lattice keeps your screens as plain HTML so the jump from mockup to framework is a copy, not a rebuild.</p>
+    <div class="ctas"><a class="btn primary" href="signup.html">Create a board</a><a class="btn" href="dashboard.html">See a demo</a></div>
+  </div>
+</section>
+<div class="shot">
+  <div class="bg"></div>
+  <div class="float card glass" style="left:60px;top:60px"><h3>Checkout flow</h3><p class="dim">6 screens · 14 links</p></div>
+  <div class="float card glass" style="left:420px;top:180px;width:340px"><h3>Pricing v3</h3><p class="dim">Edited 2 min ago</p><div style="margin-top:12px;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--accent) 64%,var(--line) 64%)"></div></div>
+  <div class="float card glass" style="right:80px;top:90px"><h3>Settings</h3><p class="dim">Needs review</p></div>
+  <div class="float card glass" style="right:220px;bottom:60px;width:360px"><h3>Dashboard</h3><p class="dim">Linked from Home, Sign up</p></div>
+</div>
+<section class="grid feats">
+  <div class="card feat"><div class="ic"><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M9 21V9"/></svg></div><h3>Frames are files</h3><p class="dim">Every screen is one HTML file you can open, diff and lint.</p></div>
+  <div class="card feat"><div class="ic"><svg class="icon" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></div><h3>Links are flows</h3><p class="dim">Anchors between files draw the prototype map for you.</p></div>
+  <div class="card feat"><div class="ic"><svg class="icon" viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9z"/></svg></div><h3>Fast at any zoom</h3><p class="dim">Screens turn into tiles, so a board of fifty pans like one.</p></div>
+</section>
+</body>
+</html>
