@@ -18,18 +18,46 @@ export interface FullView {
   reload(): void
 }
 
-type Device = "set" | "tablet" | "mobile"
+type Device = "custom" | "set" | "tablet" | "mobile"
+type Dims = readonly [number, number]
 
 const devices: ReadonlyArray<readonly [Device, string]> = [
+  ["custom", "Custom"],
   ["set", "As set"],
   ["tablet", "Tablet"],
   ["mobile", "Mobile"]
 ]
-const deviceSize: { readonly [K in Exclude<Device, "set">]: readonly [number, number] } = { tablet: [834, 1194], mobile: [390, 844] }
+const deviceSize: { readonly [K in Exclude<Device, "custom" | "set">]: Dims } = { tablet: [834, 1194], mobile: [390, 844] }
 const gutterX = 48
 const gutterY = 40
 const zoomStep = 1.25
 const zoomMax = 4
+const sideMin = 50
+const sideMax = 10000
+const typeMs = 250
+const notchMin = 40
+const notchPx = 100
+const notchStep = 10
+const stepPx = notchPx / notchStep
+
+const clampSide = (value: number): number => Math.min(sideMax, Math.max(sideMin, value))
+
+const sideOf = (text: string, last: number, done: boolean): number => {
+  if (!/^\d+$/.test(text.trim())) return last
+  const value = Number(text)
+  return done || value === clampSide(value) ? clampSide(value) : last
+}
+
+const sideInput = (label: string): HTMLInputElement => {
+  const node = el("input", "")
+  node.type = "text"
+  node.inputMode = "numeric"
+  node.maxLength = 5
+  node.autocomplete = "off"
+  node.title = label
+  node.setAttribute("aria-label", label)
+  return node
+}
 
 export const mountFull = (ui: HTMLElement, app: App, state: UiState, actions: FullActions, signal: AbortSignal): FullView => {
   const root = el("section", "fb-fs fb-panel")
@@ -43,6 +71,11 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, actions: Fu
   back.dataset["a"] = "close"
   const title = el("span", "fb-fst")
   const meta = el("span", "fb-fsm")
+  const sides = el("span", "fb-wh")
+  const widthInput = sideInput("Width")
+  const heightInput = sideInput("Height")
+  sides.append(widthInput, el("span", "", "×"), heightInput)
+  sides.hidden = true
   const device = el("span", "fb-ms fb-text fb-dev")
   device.setAttribute("role", "group")
   device.setAttribute("aria-label", "Device")
@@ -67,6 +100,7 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, actions: Fu
     title,
     meta,
     el("span", "fb-grow"),
+    sides,
     device,
     el("i", "fb-sep"),
     button("fb-ib", icons.minus, "Zoom out (-)", "out"),
@@ -92,11 +126,14 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, actions: Fu
   let viewer: Viewer | null = null
   let current: string | null = null
   let size: Device = "set"
+  let custom: Dims | null = null
+  let typeTimer = 0
   let mode: Motion = "auto"
   let zoom: number | null = null
 
-  const dims = (): readonly [number, number] => {
-    if (size !== "set") return deviceSize[size]
+  const dims = (): Dims => {
+    if (size === "custom" && custom !== null) return custom
+    if (size === "tablet" || size === "mobile") return deviceSize[size]
     const view = current === null ? null : app.frame(current)
     return view === null ? [1, 1] : [view.width, view.height]
   }
@@ -112,6 +149,10 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, actions: Fu
     frame.style.height = `${Math.round(height * scale)}px`
     viewer.resize(width, height)
     meta.textContent = `${width}\u202f×\u202f${height}`
+    meta.hidden = size === "custom"
+    sides.hidden = size !== "custom"
+    if (document.activeElement !== widthInput) widthInput.value = String(width)
+    if (document.activeElement !== heightInput) heightInput.value = String(height)
     level.textContent = `${Math.round(scale * 100)}%`
     for (const [value, node] of deviceButtons) node.setAttribute("aria-pressed", String(value === size))
   }
@@ -140,6 +181,77 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, actions: Fu
     const [width, height] = dims()
     zoomTo((zoom ?? fitScale(width, height)) * factor, x, y)
   }
+
+  const readSides = (done: boolean): void => {
+    window.clearTimeout(typeTimer)
+    if (size !== "custom") return
+    const [width, height] = dims()
+    custom = [sideOf(widthInput.value, width, done), sideOf(heightInput.value, height, done)]
+    layout()
+  }
+
+  const pickDevice = (next: Device): void => {
+    if (next === "custom") custom ??= dims()
+    size = next
+    zoom = null
+    layout()
+    if (next === "custom") widthInput.focus()
+  }
+
+  const wheelUnit = (event: WheelEvent): number => (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1)
+
+  const wireSide = (node: HTMLInputElement, at: 0 | 1): void => {
+    let before: Dims | null = null
+    let rest = 0
+    const put = (value: number): void => {
+      node.value = String(value)
+      readSides(true)
+    }
+    const nudge = (by: number): void => put(clampSide(sideOf(node.value, dims()[at], true) + by))
+    const wheelSteps = (turn: number): number => {
+      if (Math.abs(turn) >= notchMin) {
+        rest = 0
+        return Math.sign(turn) * Math.max(1, Math.round(Math.abs(turn) / notchPx)) * notchStep
+      }
+      rest = (rest * turn < 0 ? 0 : rest) + turn
+      const steps = Math.trunc(rest / stepPx)
+      rest -= steps * stepPx
+      return steps
+    }
+    node.addEventListener("focus", () => {
+      before = custom
+      node.setSelectionRange(node.value.length, node.value.length)
+    })
+    node.addEventListener("input", () => {
+      window.clearTimeout(typeTimer)
+      typeTimer = window.setTimeout(() => readSides(false), typeMs)
+    })
+    node.addEventListener("blur", () => readSides(true))
+    node.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+        nudge((event.shiftKey ? 10 : 1) * (event.key === "ArrowUp" ? 1 : -1))
+      } else if (event.key === "Enter") root.focus({ preventScroll: true })
+      else if (event.key === "Escape") {
+        if (before !== null) put(before[at])
+        root.focus({ preventScroll: true })
+      } else return
+      event.preventDefault()
+    })
+    node.addEventListener(
+      "wheel",
+      (event) => {
+        if (event.ctrlKey || event.metaKey) return
+        event.preventDefault()
+        const delta = event.shiftKey && event.deltaY === 0 ? event.deltaX : event.deltaY
+        const steps = wheelSteps(-delta * wheelUnit(event))
+        if (steps !== 0) nudge(steps * (event.shiftKey ? 10 : 1))
+      },
+      { passive: false }
+    )
+  }
+  wireSide(widthInput, 0)
+  wireSide(heightInput, 1)
+  signal.addEventListener("abort", () => window.clearTimeout(typeTimer), { once: true })
 
   const setMotion = (next: Motion): void => {
     mode = next
@@ -200,11 +312,7 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, actions: Fu
     const target = event.target
     const picked = target instanceof Element ? target.closest<HTMLElement>("[data-device]")?.dataset["device"] : undefined
     const match = devices.find(([value]) => value === picked)
-    if (match !== undefined) {
-      size = match[0]
-      zoom = null
-      return layout()
-    }
+    if (match !== undefined) return pickDevice(match[0])
     switch (actionOf(event)) {
       case "close":
         return close()
@@ -228,7 +336,7 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, actions: Fu
   root.addEventListener(
     "wheel",
     (event) => {
-      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1
+      const unit = wheelUnit(event)
       if (event.ctrlKey || event.metaKey) {
         event.preventDefault()
         return zoomBy(zoomFactor(event.deltaY * unit), event.clientX, event.clientY)
