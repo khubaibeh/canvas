@@ -66,30 +66,46 @@ const sizeOf = (text: string): { readonly width: number; readonly height: number
   }
 }
 
-const hashOf = async (root: string, file: string, text: string): Promise<string> => {
+type ReadRef = (path: string) => Promise<Buffer | null>
+
+const readRef: ReadRef = (path) => readFile(path).catch(() => null)
+
+const shareReads = (): ReadRef => {
+  const reads = new Map<string, Promise<Buffer | null>>()
+  return (path) => {
+    const found = reads.get(path)
+    if (found !== undefined) return found
+    const read = readRef(path).finally(() => reads.delete(path))
+    reads.set(path, read)
+    return read
+  }
+}
+
+const hashOf = async (root: string, file: string, text: string, read: ReadRef): Promise<string> => {
   const hash = createHash("sha1").update(text)
   for (const match of text.matchAll(/<(?:link|script|img)\b[^>]*\b(?:href|src)\s*=\s*["']([^"'#?]+)/gi)) {
     const ref = match[1] ?? ""
     if (/^[a-z]+:/i.test(ref) || ref.startsWith("/") || ref.endsWith(".html")) continue
     const full = resolve(root, posix.dirname(file), ref)
     if (!full.startsWith(root + sep)) continue
-    await readFile(full).then((bytes) => hash.update(bytes), () => hash.update(`missing:${ref}`))
+    hash.update((await read(full)) ?? `missing:${ref}`)
   }
   return hash.digest("hex").slice(0, 12)
 }
 
 export const designHash = (root: string, file: string): Promise<string | null> =>
-  readFile(join(root, file), "utf8").then((text) => hashOf(root, file, text), () => null)
+  readFile(join(root, file), "utf8").then((text) => hashOf(root, file, text, readRef), () => null)
 
 const readIndex = async (root: string): Promise<Array<DesignEntry>> => {
   const files = await walk(root, root, (name) => name.endsWith(".html"))
-  return Promise.all(files.map(async (file) => {
-    const text = await readFile(join(root, file), "utf8")
+  const pages = await Promise.all(files.map(async (file) => ({ file, text: await readFile(join(root, file), "utf8") })))
+  const read = shareReads()
+  return Promise.all(pages.map(async ({ file, text }) => {
     const title = /<title>([^<]*)<\/title>/i.exec(text)?.[1]?.trim() || file.replace(/\.html$/, "")
     return {
       file,
       title,
-      hash: await hashOf(root, file, text),
+      hash: await hashOf(root, file, text, read),
       ...sizeOf(text)
     }
   }))

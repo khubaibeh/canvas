@@ -24,7 +24,7 @@ export const makeRoutes = (options: RouteOptions): Routes => {
     const params = new URLSearchParams(query)
     if (path.startsWith(designsBase)) designs.handle(req, res, path.slice(designsBase.length), params)
     else if (path === "/_capture/tile") capture.tile(req, res, params)
-    else if (path === "/_capture/probe") capture.probe(req, res, params)
+    else if (path === "/_capture/probes") capture.probes(req, res)
     else return "skipped"
     return "handled"
   }

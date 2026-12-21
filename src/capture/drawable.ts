@@ -24,6 +24,7 @@ interface Waiter {
 const hostStyle = "position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;z-index:-1"
 const autoProbeHeight = 900
 const loadTimeoutMs = 30000
+const probeTimeoutMs = 60000
 
 export const drawableSupported = "captureElementImage" in HTMLCanvasElement.prototype
 
@@ -153,6 +154,7 @@ export const makeDrawableCapturer = (server: string | null): Capturer => {
 
   return {
     parallel: poolSize * 2,
+    probes: 4,
     async tile({ frame, scale, col, row }, signal) {
       if (frame.stale && entries.get(frame.id)?.rev !== frame.rev) return null
       const entry = entryOf(frame)
@@ -173,8 +175,8 @@ export const makeDrawableCapturer = (server: string | null): Capturer => {
         send(entry.worker, { kind: "tile", job, key: entry.key, scale, col, row })
       })
     },
-    async probe(frame, signal) {
-      return (await whenSettled(entryOf(frame).snapshot, signal)).probe
+    async probe(frame) {
+      return (await whenSettled(entryOf(frame).snapshot, AbortSignal.timeout(probeTimeoutMs))).probe
     },
     forget(frame) {
       const current = entries.get(frame.id)

@@ -165,6 +165,7 @@ export const mountFrameList = (
   setHint(toggle, null)
 
   let built = ""
+  let stale = true
   let words: ReadonlyArray<string> = []
   let matches: ReadonlySet<string> | null = null
   let active: Row | null = null
@@ -304,14 +305,15 @@ export const mountFrameList = (
   }
 
   const paintFrames = (): void => {
+    const views = new Map(app.frames().map((view) => [view.id, view]))
     for (const [id, row] of rows) {
-      const view = app.frame(id)
-      if (view === null) continue
+      const view = views.get(id)
+      if (view === undefined) continue
       const size = sizeText(view)
       if (row.size.textContent !== size) row.size.textContent = size
       showFlag(row, flagOf(view))
     }
-    for (const fold of folds) if (fold.kind === "screen") showFlag(fold.head, groupFlagOf(fold.ids.flatMap((id) => app.frame(id) ?? [])))
+    for (const fold of folds) if (fold.kind === "screen") showFlag(fold.head, groupFlagOf(fold.ids.flatMap((id) => views.get(id) ?? [])))
   }
 
   const release = (): void => {
@@ -343,7 +345,6 @@ export const mountFrameList = (
     paintFolds()
     release()
     setActive(words.length === 0 ? null : ([...rows.values()].find((row) => !row.el.hidden) ?? null))
-    edges()
     publish()
   }
 
@@ -365,13 +366,26 @@ export const mountFrameList = (
     paintFrames()
   }
 
+  const catchUp = (): void => {
+    if (!stale) return
+    stale = false
+    sync()
+    paintChosen()
+    paintFolds()
+  }
+
+  const whileOpen = (paint: () => void) => (): void => {
+    if (dock.mode === "closed") stale = true
+    else paint()
+  }
+
   const dock = makeDock(
     panel,
     toggle,
     {
       opening() {
+        catchUp()
         clearSearch()
-        edges()
         reveal([...chosen].at(-1))
       },
       changed(mode) {
@@ -436,15 +450,14 @@ export const mountFrameList = (
 
   watchSize(tree, signal, edges)
   watchSize(body, signal, edges)
-  app.on("frames", sync)
-  app.on("status", paintFrames)
-  state.on("folds", paintFolds)
-  state.on(place.kind === "board" ? "selection" : "full", () => {
+  app.on("frames", whileOpen(sync))
+  app.on("status", whileOpen(paintFrames))
+  state.on("folds", whileOpen(paintFolds))
+  state.on(place.kind === "board" ? "selection" : "full", whileOpen(() => {
     const before = chosen
     paintChosen()
     reveal([...chosen].findLast((id) => !before.has(id)))
-  })
-  sync()
+  }))
 
   return {
     get mode() {

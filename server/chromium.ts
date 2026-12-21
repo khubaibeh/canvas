@@ -4,7 +4,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { createRequire } from "node:module"
 import { dirname, join } from "node:path"
-import { chromium as playwright, type Browser, type BrowserContext, type CDPSession, type Page } from "playwright-core"
+import type { Browser, BrowserContext, CDPSession, Page } from "playwright-core"
 import type { Still } from "../src/api.ts"
 import { tilePx } from "../src/capture/capture.ts"
 import { captureRev, frameKey, frameScript } from "../src/runtime/frameScript.ts"
@@ -12,6 +12,9 @@ import { designHash, designsBase } from "./designs.ts"
 
 const maxPages = 8
 const workers = 4
+const openings = 4
+const freezeTimeoutMs = 60000
+const maxAskBytes = 16 * 1024 * 1024
 const autoProbeHeight = 900
 const maxSide = 32768
 
@@ -45,10 +48,15 @@ type Opened =
 interface Sheet {
   readonly key: string
   readonly live: Promise<Opened>
+  readonly users: Set<AbortSignal>
   chain: Promise<unknown>
-  pending: number
+  started: boolean
   used: number
 }
+
+type Turn = "first" | "later"
+
+type Answer = Probe | { readonly failed: string }
 
 type Shot = { readonly kind: "image"; readonly bytes: Buffer } | { readonly kind: "aborted" } | { readonly kind: "failed"; readonly error: string }
 
@@ -149,28 +157,60 @@ const refusesEmbed = (headers: Readonly<Record<string, string>>): boolean => {
   return ancestors !== null && !(ancestors[1] ?? "").includes("*")
 }
 
+const parseAsks = (text: string): ReadonlyArray<URLSearchParams> | null => {
+  const value: unknown = JSON.parse(text)
+  if (!Array.isArray(value)) return null
+  return value.map((item: unknown) => new URLSearchParams(typeof item === "string" ? item : ""))
+}
+
+const readBody = async (req: IncomingMessage): Promise<string> => {
+  const chunks: Array<Buffer> = []
+  let size = 0
+  for await (const chunk of req) {
+    const bytes = Buffer.from(chunk)
+    size += bytes.length
+    if (size > maxAskBytes) throw new Error("too many probes in one request")
+    chunks.push(bytes)
+  }
+  return Buffer.concat(chunks).toString("utf8")
+}
+
+const within = <T>(work: Promise<T>, ms: number): Promise<T> =>
+  new Promise((done, fail) => {
+    const timer = setTimeout(() => fail(new Error("signal timed out")), ms)
+    work.then(done, fail).finally(() => clearTimeout(timer))
+  })
+
 const makeLimiter = (size: number) => {
   let free = size
-  const waiting: Array<() => void> = []
-  return async <T>(work: () => Promise<T>): Promise<T> => {
-    if (free > 0) free -= 1
-    else await new Promise<void>((wake) => waiting.push(wake))
+  const waiting: { readonly [K in Turn]: Array<() => void> } = { first: [], later: [] }
+  const advance = () => {
+    if (free === 0) return
+    const next = waiting.first.shift() ?? waiting.later.shift()
+    if (next === undefined) return
+    free -= 1
+    next()
+  }
+  return async <T>(turn: Turn, work: () => Promise<T>): Promise<T> => {
+    await new Promise<void>((wake) => {
+      waiting[turn].push(wake)
+      advance()
+    })
     try {
       return await work()
     } finally {
-      const next = waiting.shift()
-      if (next === undefined) free += 1
-      else next()
+      free += 1
+      advance()
     }
   }
 }
 
 const describe = (error: unknown): string => (error instanceof Error ? error.message.split("\n")[0] ?? error.message : String(error))
 
-export const installBrowser = (): Promise<void> =>
+export const installBrowser = (env: NodeJS.ProcessEnv): Promise<void> =>
   new Promise((done, fail) => {
     const cli = join(dirname(createRequire(import.meta.url).resolve("playwright-core/package.json")), "cli.js")
-    const child = spawn(process.execPath, ["-e", `require(${JSON.stringify(cli)})`, "canvas", "install", "--only-shell", "chromium"], { stdio: "inherit" })
+    const child = spawn(process.execPath, ["-e", `require(${JSON.stringify(cli)})`, "canvas", "install", "--only-shell", "chromium"], { stdio: "inherit", env })
     child.on("error", fail)
     child.on("exit", (code) => (code === 0 ? done() : fail(new Error(`chromium install exited with code ${code}`))))
   })
@@ -184,22 +224,24 @@ export interface CaptureOptions {
 
 export interface Capture {
   readonly tile: (req: IncomingMessage, res: ServerResponse, params: URLSearchParams) => void
-  readonly probe: (req: IncomingMessage, res: ServerResponse, params: URLSearchParams) => void
+  readonly probes: (req: IncomingMessage, res: ServerResponse) => void
   readonly close: () => void
 }
 
 export const makeCapture = ({ designsRoot, cacheDir, origin, log }: CaptureOptions): Capture => {
   const tileDir = join(cacheDir, "tiles")
   const probeDir = join(cacheDir, "probe")
+  const playwright = import("playwright-core")
   const sheets = new Map<string, Sheet>()
   const limit = makeLimiter(workers)
+  const limitOpening = makeLimiter(openings)
   let browser: Promise<Browser> | null = null
   let context: Promise<BrowserContext> | null = null
   let clock = 0
 
   const contextOf = (): Promise<BrowserContext> => {
     if (context !== null) return context
-    const launching = playwright.launch()
+    const launching = playwright.then(({ chromium }) => chromium.launch())
     const opening = launching.then((launched) => launched.newContext())
     browser = launching
     context = opening
@@ -228,8 +270,11 @@ export const makeCapture = ({ designsRoot, cacheDir, origin, log }: CaptureOptio
     const errors: Array<string> = []
     page.on("pageerror", (error) => errors.push(error.message))
     try {
-      await page.addInitScript(frameScript(query.state, "capture"))
-      await page.setViewportSize({ width: query.width, height: query.height === "auto" ? autoProbeHeight : query.height })
+      const [cdp] = await Promise.all([
+        page.context().newCDPSession(page),
+        page.addInitScript(frameScript(query.state, "capture")),
+        page.setViewportSize({ width: query.width, height: query.height === "auto" ? autoProbeHeight : query.height })
+      ])
       const target = query.url.startsWith("/") ? `${origin()}${query.url}` : query.url
       const response = await page.goto(target, { waitUntil: "load" })
       if (response !== null && response.status() >= 400) {
@@ -237,7 +282,7 @@ export const makeCapture = ({ designsRoot, cacheDir, origin, log }: CaptureOptio
         return { kind: "failed", error: `${response.status()} ${response.statusText() || "error"}` }
       }
       const embed = response === null || !refusesEmbed(response.headers())
-      const measured = parseMeasure(await page.evaluate(freezePage, [frameKey, query.still] as const))
+      const measured = parseMeasure(await within(page.evaluate(freezePage, [frameKey, query.still] as const), freezeTimeoutMs))
       if (await outdated(designsRoot, query)) {
         await page.close()
         return { kind: "failed", error: "the file changed after the board read it" }
@@ -248,32 +293,42 @@ export const makeCapture = ({ designsRoot, cacheDir, origin, log }: CaptureOptio
       const error = !embed ? "refuses to embed in a frame" : scriptError === undefined ? null : `script error: ${scriptError}`
       const probe: Probe = { moves: measured.moves, height, error, embed }
       await store(probeFile(query), Buffer.from(JSON.stringify(probe)))
-      return { kind: "open", page, cdp: await page.context().newCDPSession(page), probe }
+      return { kind: "open", page, cdp, probe }
     } catch (error) {
       await page.close().catch(() => undefined)
       return { kind: "failed", error: `load failed: ${describe(error)}` }
     }
   }
 
+  const touch = (sheet: Sheet) => {
+    clock += 1
+    sheet.used = clock
+  }
+
   const evict = () => {
-    if (sheets.size < maxPages) return
-    const idle = [...sheets.values()].filter((sheet) => sheet.pending === 0).sort((a, b) => a.used - b.used)
-    for (const sheet of idle.slice(0, sheets.size - maxPages + 1)) {
+    const started = [...sheets.values()].filter((sheet) => sheet.started)
+    if (started.length < maxPages) return
+    const idle = started.filter((sheet) => sheet.users.size === 0).sort((a, b) => a.used - b.used)
+    for (const sheet of idle.slice(0, started.length - maxPages + 1)) {
       sheets.delete(sheet.key)
       void sheet.live.then((live) => (live.kind === "open" ? live.page.close() : undefined)).catch(() => undefined)
     }
   }
 
-  const sheetOf = (query: FrameQuery): Sheet => {
+  const sheetOf = (query: FrameQuery, turn: Turn): Sheet => {
     const key = sheetKey(query)
     const found = sheets.get(key)
     if (found !== undefined) return found
-    evict()
-    const live = open(query)
-    const sheet: Sheet = { key, live, chain: live, pending: 0, used: 0 }
-    void live.then((opened) => {
+    const live = limitOpening(turn, async (): Promise<Opened> => {
+      const wanted = [...sheet.users].some((signal) => !signal.aborted)
+      if (wanted) evict()
+      sheet.started = wanted
+      const opened: Opened = wanted ? await open(query) : { kind: "failed", error: "no longer needed" }
+      touch(sheet)
       if (opened.kind === "failed") sheets.delete(key)
+      return opened
     })
+    const sheet: Sheet = { key, live, users: new Set(), chain: live, started: false, used: 0 }
     sheets.set(key, sheet)
     return sheet
   }
@@ -286,17 +341,16 @@ export const makeCapture = ({ designsRoot, cacheDir, origin, log }: CaptureOptio
   }
 
   const shoot = (query: TileQuery, signal: AbortSignal): Promise<Shot> => {
-    const sheet = sheetOf(query)
-    sheet.pending += 1
-    clock += 1
-    sheet.used = clock
+    const sheet = sheetOf(query, "first")
+    sheet.users.add(signal)
+    touch(sheet)
     const run = sheet.chain
       .then(
         () => sheet.live,
         () => sheet.live
       )
       .then((live) =>
-        limit(async (): Promise<Shot> => {
+        limit("first", async (): Promise<Shot> => {
           if (live.kind === "failed") return { kind: "failed", error: live.error }
           if (signal.aborted) return { kind: "aborted" }
           const clip = clipOf(query, live.probe.height)
@@ -306,9 +360,7 @@ export const makeCapture = ({ designsRoot, cacheDir, origin, log }: CaptureOptio
         })
       )
     sheet.chain = run.catch(() => undefined)
-    return run.finally(() => {
-      sheet.pending -= 1
-    })
+    return run.finally(() => sheet.users.delete(signal))
   }
 
   const tile = (req: IncomingMessage, res: ServerResponse, params: URLSearchParams) => {
@@ -360,27 +412,44 @@ export const makeCapture = ({ designsRoot, cacheDir, origin, log }: CaptureOptio
       })
   }
 
-  const probe = (req: IncomingMessage, res: ServerResponse, params: URLSearchParams) => {
+  const measure = async (query: FrameQuery, signal: AbortSignal): Promise<Answer> => {
+    const cached = await readFile(probeFile(query), "utf8").then(parseProbe, () => null)
+    if (cached !== null) return cached
+    const sheet = sheetOf(query, "later")
+    sheet.users.add(signal)
+    const live = await sheet.live.finally(() => sheet.users.delete(signal))
+    return live.kind === "open" ? live.probe : { failed: live.error }
+  }
+
+  const answer = (req: IncomingMessage, params: URLSearchParams, signal: AbortSignal): Promise<Answer> => {
     const query = parseFrame(params)
-    if (query === null) {
-      res.statusCode = 400
-      res.end("bad probe query")
-      return
-    }
-    const reply = (body: unknown) => {
-      res.setHeader("content-type", "application/json")
-      res.setHeader("cache-control", "no-store")
-      res.end(JSON.stringify(body))
-    }
-    if (refuses(req, query)) return reply({ failed: refusal })
-    readFile(probeFile(query), "utf8")
-      .then(parseProbe, () => null)
-      .then((cached) => cached ?? sheetOf(query).live.then((live) => (live.kind === "open" ? live.probe : live)))
-      .then((result) => reply("kind" in result ? { failed: result.error } : result))
-      .catch((error: unknown) => {
-        log(`probe ${query.url} failed: ${describe(error)}`)
-        res.statusCode = 502
-        res.end("probe failed")
+    if (query === null) return Promise.resolve({ failed: "capture failed: bad probe query" })
+    if (refuses(req, query)) return Promise.resolve({ failed: refusal })
+    return measure(query, signal).catch((error: unknown) => {
+      log(`probe ${query.url} failed: ${describe(error)}`)
+      return { failed: `capture failed: ${describe(error)}` }
+    })
+  }
+
+  const probes = (req: IncomingMessage, res: ServerResponse) => {
+    const controller = new AbortController()
+    res.on("close", () => controller.abort())
+    readBody(req)
+      .then(parseAsks)
+      .catch(() => null)
+      .then(async (asks) => {
+        if (asks === null) {
+          res.statusCode = 400
+          res.end("bad probe list")
+          return
+        }
+        res.setHeader("content-type", "application/x-ndjson")
+        res.setHeader("cache-control", "no-store")
+        await Promise.all(asks.map(async (params, at) => {
+          const result = await answer(req, params, controller.signal)
+          if (!controller.signal.aborted) res.write(`${JSON.stringify({ at, ...result })}\n`)
+        }))
+        res.end()
       })
   }
 
@@ -392,5 +461,5 @@ export const makeCapture = ({ designsRoot, cacheDir, origin, log }: CaptureOptio
     if (closing !== null) void closing.then((launched) => launched.close(), () => undefined)
   }
 
-  return { tile, probe, close }
+  return { tile, probes, close }
 }

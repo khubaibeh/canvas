@@ -6,15 +6,20 @@ export interface TileEntry {
   used: number
 }
 
-const keyOf = (id: FrameId, scale: number, col: number, row: number): string => `${id}|${scale}|${col}|${row}`
+type Level = Map<number, TileEntry>
+
+const maxCols = 1 << 14
+
+const spotOf = (col: number, row: number): number => row * maxCols + col
 
 const bytesOf = (bitmap: ImageBitmap): number => bitmap.width * bitmap.height * 4
 
 export class TileCache {
-  private readonly entries = new Map<string, TileEntry>()
+  private readonly frames = new Map<FrameId, Map<number, Level>>()
   private readonly budget: number
   private tick = 0
   private total = 0
+  private count = 0
 
   constructor(budget: number) {
     this.budget = budget
@@ -25,7 +30,7 @@ export class TileCache {
   }
 
   get size(): number {
-    return this.entries.size
+    return this.count
   }
 
   nextTick(): void {
@@ -33,48 +38,57 @@ export class TileCache {
   }
 
   get(id: FrameId, scale: number, col: number, row: number): TileEntry | undefined {
-    const entry = this.entries.get(keyOf(id, scale, col, row))
+    const entry = this.frames.get(id)?.get(scale)?.get(spotOf(col, row))
     if (entry !== undefined) entry.used = this.tick
     return entry
   }
 
   put(id: FrameId, scale: number, col: number, row: number, rev: string, bitmap: ImageBitmap): void {
-    const key = keyOf(id, scale, col, row)
-    this.remove(key)
-    this.entries.set(key, { rev, bitmap, used: this.tick })
+    const levels = this.frames.get(id) ?? new Map<number, Level>()
+    const level: Level = levels.get(scale) ?? new Map()
+    const spot = spotOf(col, row)
+    this.remove(level, spot)
+    this.frames.set(id, levels)
+    levels.set(scale, level)
+    level.set(spot, { rev, bitmap, used: this.tick })
+    this.count++
     this.total += bytesOf(bitmap)
     this.evict()
   }
 
   dropFrame(id: FrameId): void {
-    const prefix = `${id}|`
-    for (const key of [...this.entries.keys()]) if (key.startsWith(prefix)) this.remove(key)
+    for (const level of this.frames.get(id)?.values() ?? []) for (const spot of [...level.keys()]) this.remove(level, spot)
+    this.frames.delete(id)
   }
 
   clear(): void {
-    for (const key of [...this.entries.keys()]) this.remove(key)
+    for (const id of [...this.frames.keys()]) this.dropFrame(id)
   }
 
-  private remove(key: string): void {
-    const entry = this.entries.get(key)
+  private remove(level: Level, spot: number): void {
+    const entry = level.get(spot)
     if (entry === undefined) return
-    this.entries.delete(key)
+    level.delete(spot)
+    this.count--
     this.total -= bytesOf(entry.bitmap)
     entry.bitmap.close()
   }
 
   private evict(): void {
     while (this.total > this.budget) {
-      let oldest: string | null = null
+      let oldest: { readonly level: Level; readonly spot: number } | null = null
       let used = this.tick
-      for (const [key, entry] of this.entries) {
-        if (entry.used < used) {
-          used = entry.used
-          oldest = key
+      for (const levels of this.frames.values()) {
+        for (const level of levels.values()) {
+          for (const [spot, entry] of level) {
+            if (entry.used >= used) continue
+            used = entry.used
+            oldest = { level, spot }
+          }
         }
       }
       if (oldest === null) return
-      this.remove(oldest)
+      this.remove(oldest.level, oldest.spot)
     }
   }
 }

@@ -2,6 +2,7 @@
 import { spawn } from "node:child_process"
 import { readFile, stat } from "node:fs/promises"
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http"
+import { enableCompileCache } from "node:module"
 import { homedir } from "node:os"
 import { extname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -108,10 +109,12 @@ const run = async (folder: string, port: number, open: boolean): Promise<number>
     console.error(`canvas: ${folder} is not a folder`)
     return 1
   }
-  await installBrowser().catch((error: unknown) => {
+  const cacheDir = join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "canvas")
+  const nodeCache = process.env.NODE_COMPILE_CACHE ?? join(cacheDir, "node")
+  enableCompileCache(nodeCache)
+  const installing = installBrowser({ ...process.env, NODE_COMPILE_CACHE: nodeCache }).catch((error: unknown) => {
     console.error(`canvas: chromium install failed, so designs show as live pages only: ${describe(error)}`)
   })
-  const cacheDir = join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "canvas")
   let bound = port
   const routes = makeRoutes({
     designsRoot: folder,
@@ -123,6 +126,7 @@ const run = async (folder: string, port: number, open: boolean): Promise<number>
   const server = createServer((req, res) => {
     if (routes.handle(req, res) === "skipped") sendApp(req, res)
   })
+  await installing
   bound = await listen(server, port, portTries)
   const url = `http://localhost:${bound}/`
   console.log(`canvas is showing ${folder}\n\n  ${url}\n\nPress Ctrl+C to stop.`)

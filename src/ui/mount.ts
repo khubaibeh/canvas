@@ -48,6 +48,8 @@ const restoreRuntime = (app: App, runtime: Runtime): void => {
 export const mountUi = (host: HTMLElement, app: App): (() => void) => {
   const life = new AbortController()
   const { signal } = life
+  let narrow = host.clientWidth < narrowWidth
+  let covered = host.clientWidth < inspectorRoom
   const ui = el("div", "fb-ui")
   host.append(ui)
   const saved = loadSaved()
@@ -87,8 +89,6 @@ export const mountUi = (host: HTMLElement, app: App): (() => void) => {
   const chrome = mountChrome(ui, app, state, { openFull: openFrame, interact }, signal)
   mountBulk(ui, app, state, { selected, focus, openFull })
   const hud = mountHud(ui, app, state, { toggleTheme })
-  let narrow = host.clientWidth < narrowWidth
-  let covered = host.clientWidth < inspectorRoom
   const list = mountFrameList(ui, app, state, hud.frames, {
     kind: "board",
     chosen: () => state.selection,

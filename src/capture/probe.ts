@@ -1,16 +1,22 @@
 import type { Frame } from "../board/frame.ts"
 import type { Capturer, Probe } from "./capture.ts"
 
-const maxAsks = 4
-const askTimeoutMs = 60000
+const keys = new WeakMap<Frame, string>()
 
-const keyOf = (frame: Frame): string => `${frame.id}|${frame.rev}|${frame.capture}`
+const keyOf = (frame: Frame): string => {
+  const found = keys.get(frame)
+  if (found !== undefined) return found
+  const key = `${frame.id}|${frame.rev}|${frame.capture}`
+  keys.set(frame, key)
+  return key
+}
 
 export class ProbeIndex {
   private readonly capturerOf: (frame: Frame) => Capturer | null
   private readonly known = new Map<string, Probe>()
   private readonly waiting = new Map<string, Frame>()
   private readonly asked = new Set<string>()
+  private readonly busy = new Map<Capturer, number>()
   private readonly arrived: (frame: Frame, probe: Probe) => void
 
   constructor(capturerOf: (frame: Frame) => Capturer | null, arrived: (frame: Frame, probe: Probe) => void) {
@@ -40,18 +46,19 @@ export class ProbeIndex {
   }
 
   private pump(): void {
-    while (this.asked.size < maxAsks) {
-      const next = this.waiting.entries().next()
-      if (next.done === true) return
-      const [key, frame] = next.value
-      this.waiting.delete(key)
+    for (const [key, frame] of this.waiting) {
       const capturer = this.capturerOf(frame)
+      const used = capturer === null ? 0 : (this.busy.get(capturer) ?? 0)
+      if (capturer !== null && used >= capturer.probes) continue
+      this.waiting.delete(key)
       if (capturer === null) continue
+      this.busy.set(capturer, used + 1)
       this.asked.add(key)
       capturer
-        .probe(frame, AbortSignal.timeout(askTimeoutMs))
+        .probe(frame)
         .catch((error: unknown): Probe => ({ kind: "failed", error: `capture failed: ${error instanceof Error ? error.message : String(error)}` }))
         .then((probe) => {
+          this.busy.set(capturer, (this.busy.get(capturer) ?? 1) - 1)
           this.asked.delete(key)
           this.known.set(key, probe)
           this.arrived(frame, probe)

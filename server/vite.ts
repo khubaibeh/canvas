@@ -9,7 +9,7 @@ export const canvas = (designsDir: string): Plugin => ({
   configureServer(server) {
     const designsRoot = resolve(designsDir)
     const log = (message: string) => server.config.logger.error(message)
-    void installBrowser().catch((error: unknown) => log(`chromium install failed: ${String(error)}`))
+    void installBrowser(process.env).catch((error: unknown) => log(`chromium install failed: ${String(error)}`))
     const routes = makeRoutes({
       designsRoot,
       served: servedDir(server.config.root, designsRoot),

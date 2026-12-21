@@ -18,8 +18,9 @@ export type Probe =
 
 export interface Capturer {
   readonly parallel: number
+  readonly probes: number
   tile(request: TileRequest, signal: AbortSignal): Promise<ImageBitmap | null>
-  probe(frame: Frame, signal: AbortSignal): Promise<Probe>
+  probe(frame: Frame): Promise<Probe>
   forget(frame: Frame): void
   close(): void
 }

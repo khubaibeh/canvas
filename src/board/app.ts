@@ -116,6 +116,8 @@ export const makeApp = (host: HTMLElement, config: BoardConfig, server: Server |
   const listeners = new Map<AppEvent, Set<() => void>>()
   const pending = new Set<AppEvent>()
   let flushQueued = false
+  let probesQueued = false
+  let heightsChanged = false
   let statsFrame = 0
   let closed = false
 
@@ -216,11 +218,21 @@ export const makeApp = (host: HTMLElement, config: BoardConfig, server: Server |
     if (closed || entry === undefined || entry.frame.rev !== frame.rev || entry.frame.capture !== frame.capture) return
     if (probe.kind === "ok" && frame.autoHeight && stateOf(entry.spec).height !== probe.height) {
       stateOf(entry.spec).height = probe.height
-      rebuild()
+      heightsChanged = true
     }
+    if (probesQueued) return
+    probesQueued = true
+    queueMicrotask(applyProbes)
+  }
+
+  const applyProbes = (): void => {
+    const moved = heightsChanged
+    probesQueued = false
+    heightsChanged = false
+    if (closed) return
+    if (moved) return rebuild()
     raster.invalidate()
     refreshLive()
-    notify(null)
   }
 
   const probes = new ProbeIndex(capturerOf, probeArrived)
@@ -306,28 +318,22 @@ export const makeApp = (host: HTMLElement, config: BoardConfig, server: Server |
     idle: () => refreshLive()
   })
 
-  const failureOf = (entry: Entry): string | null => {
-    const probe = probeOf(entry.frame)
-    return probe?.kind === "failed" ? probe.error : stateOf(entry.spec).loadError
-  }
+  const failureOf = (entry: Entry, probe: Probe | undefined): string | null =>
+    probe?.kind === "failed" ? probe.error : stateOf(entry.spec).loadError
 
-  const errorOf = (entry: Entry): string | null => failureOf(entry) ?? probeOf(entry.frame)?.error ?? stateOf(entry.spec).liveError
-
-  const movesOf = (entry: Entry): boolean | null => {
+  const movesOf = (entry: Entry, probe: Probe | undefined): boolean | null => {
     if (!isControllable(entry.frame.origin)) return null
-    const probe = probeOf(entry.frame)
     return probe?.kind === "ok" ? probe.moves : stateOf(entry.spec).moves
   }
 
-  const statusOf = (entry: Entry): Status => {
-    const state = stateOf(entry.spec)
-    if (errorOf(entry) !== null) return "error"
-    if (state.changed) return "changed"
+  const statusOf = (entry: Entry, probe: Probe | undefined, error: string | null): Status => {
+    if (error !== null) return "error"
+    if (stateOf(entry.spec).changed) return "changed"
     const live = layer.status(entry.frame.id)
     if (live !== null) return live
     if (queued.has(entry.frame.id)) return "queued"
     if (entry.frame.capture === "none") return "idle"
-    if (probeOf(entry.frame) !== undefined) return "tiles"
+    if (probe !== undefined) return "tiles"
     return probes.pending(entry.frame) ? "loading" : "idle"
   }
 
@@ -412,9 +418,11 @@ export const makeApp = (host: HTMLElement, config: BoardConfig, server: Server |
     return x1 > x0 && y1 > y0 ? (x1 - x0) * (y1 - y0) : 0
   }
 
+  const roomArea = (): number =>
+    Math.max(0, host.clientWidth - insets.left - insets.right) * Math.max(0, host.clientHeight - insets.top - insets.bottom)
+
   const refreshLive = (): void => {
     const view = camera.view
-    const room = Math.max(0, host.clientWidth - insets.left - insets.right) * Math.max(0, host.clientHeight - insets.top - insets.bottom)
     const open = new Set([...viewers].map((viewer) => viewer.id))
     const candidates: Array<LiveWant & { readonly rank: number; readonly area: number; readonly held: boolean }> = []
     let interactAlive = false
@@ -426,6 +434,19 @@ export const makeApp = (host: HTMLElement, config: BoardConfig, server: Server |
       if (!interacting && (settings.render === "tiles" || settings.render === "image")) continue
       const probe = probeOf(frame)
       if (probe?.kind === "failed" || (probe?.kind === "ok" && !probe.embed) || stateOf(entry.spec).loadError !== null) continue
+      const focused = id === focusId
+      const shown = layer.status(id) !== null
+      const wide = shown || frame.width * view.zoom >= minWidth
+      const moves = movesOf(entry, probe) === true
+      const paused = settings.motion === "pause"
+      const wants =
+        interacting ||
+        settings.render === "live" ||
+        settings.motion === "play" ||
+        (frame.capture === "none" && focused) ||
+        (settings.motion === "auto" && moves && wide) ||
+        (paused && moves && shown)
+      if (!wants && !shown) continue
       const area = visibleArea(frame, view)
       if (area <= 0) continue
       if (interacting) {
@@ -433,20 +454,8 @@ export const makeApp = (host: HTMLElement, config: BoardConfig, server: Server |
         candidates.push({ frame, paused: false, area, rank: -1, held: true })
         continue
       }
-      const focused = id === focusId
-      const shown = layer.status(id) !== null
-      const held = shown && area * 2 >= Math.min(room, frame.width * frame.height * view.zoom * view.zoom)
-      const wide = shown || frame.width * view.zoom >= minWidth
-      const moves = movesOf(entry) === true
-      const paused = settings.motion === "pause"
-      const wants =
-        settings.render === "live" ||
-        settings.motion === "play" ||
-        (frame.capture === "none" && focused) ||
-        (settings.motion === "auto" && moves && wide) ||
-        (paused && moves && shown) ||
-        held
-      if (!wants) continue
+      const held = shown && area * 2 >= Math.min(roomArea(), frame.width * frame.height * view.zoom * view.zoom)
+      if (!wants && !held) continue
       candidates.push({ frame, paused, area, rank: paused ? 2 : focused ? 0 : 1, held })
     }
     if (interactId !== null && !interactAlive) {
@@ -472,6 +481,9 @@ export const makeApp = (host: HTMLElement, config: BoardConfig, server: Server |
 
   const viewOf = (entry: Entry): FrameView => {
     const { spec, frame } = entry
+    const probe = probeOf(frame)
+    const failure = failureOf(entry, probe)
+    const error = failure ?? probe?.error ?? stateOf(spec).liveError
     return {
       id: spec.id,
       source: spec.source,
@@ -482,10 +494,10 @@ export const makeApp = (host: HTMLElement, config: BoardConfig, server: Server |
       width: frame.width,
       height: frame.height,
       rect: rectOf(frame),
-      status: statusOf(entry),
-      error: errorOf(entry),
-      failed: failureOf(entry) !== null,
-      moves: movesOf(entry),
+      status: statusOf(entry, probe, error),
+      error,
+      failed: failure !== null,
+      moves: movesOf(entry, probe),
       controllable: isControllable(frame.origin),
       settings: entry.settings,
       sources: entry.sources

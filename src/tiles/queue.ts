@@ -16,7 +16,7 @@ export class TileQueue {
   private readonly arrived: () => void
   private readonly running = new Map<string, Job>()
   private readonly failed = new Set<string>()
-  private wants: ReadonlyArray<TileRequest> = []
+  private wants: ReadonlyMap<string, TileRequest> = new Map()
   private done = 0
 
   constructor(capturerOf: (frame: Frame) => Capturer | null, cache: TileCache, arrived: () => void) {
@@ -38,10 +38,9 @@ export class TileQueue {
   }
 
   want(requests: ReadonlyArray<TileRequest>): void {
-    this.wants = requests
-    const keep = new Set(requests.map(keyOf))
+    this.wants = new Map(requests.map((request) => [keyOf(request), request]))
     for (const [key, job] of this.running) {
-      if (keep.has(key)) continue
+      if (this.wants.has(key)) continue
       job.controller.abort()
       this.running.delete(key)
     }
@@ -61,12 +60,11 @@ export class TileQueue {
   private pump(): void {
     const busy = new Map<Capturer, number>()
     for (const job of this.running.values()) busy.set(job.capturer, (busy.get(job.capturer) ?? 0) + 1)
-    for (const request of this.wants) {
+    for (const [key, request] of this.wants) {
       const capturer = this.capturerOf(request.frame)
       if (capturer === null) continue
       const used = busy.get(capturer) ?? 0
       if (used >= capturer.parallel) continue
-      const key = keyOf(request)
       if (this.running.has(key) || this.failed.has(key)) continue
       const cached = this.cache.get(request.frame.id, request.scale, request.col, request.row)
       if (cached !== undefined && cached.rev === request.frame.rev) continue
