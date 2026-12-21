@@ -65,8 +65,8 @@
     const at = frames.indexOf(frame) + 1
     const w = Math.round(width * zoom)
     const h = Math.round(height * zoom)
-    const inside = custom ? screens.home(scale * zoom, width) : null
-    const paper = inside === null ? thumb(id, w, scale) : `<div class="thumb" style="width:${width}px;height:${height}px;transform:scale(${zoom})">${inside}</div>`
+    const draw = id === "home" ? (k) => canvas.opening(k, width) : screens[id]
+    const paper = custom ? `<div class="thumb" style="width:${width}px;height:${height}px;transform:scale(${zoom})">${draw(scale * zoom)}</div>` : thumb(id, w, scale, draw)
     const grips = custom ? `<span class="grip grip-e on" title="Drag to resize"></span><span class="grip grip-se" title="Drag to resize"></span>${tip([times(width, height)], "size")}` : ""
     const bar = [
       ib("side", "Frames ([)", cls("frames-button", open && "on")),
@@ -91,7 +91,7 @@
       `<span class="count">${at} of ${frames.length}</span>`,
       ib("right", "Next (→)")
     ].join("")
-    const panel = list({ place: "top", dock: open ? "open enter" : "", selected: [id], ...marks })
+    const panel = open || scale === 1 ? list({ place: "top", dock: open ? "open enter" : "", selected: [id], ...marks }) : ""
     return `<section class="ui fs light" aria-label="Full screen frame"><div class="bar">${bar}</div><div class="stage"><div class="${cls("page", tall && "tall")}" style="width:${w}px;height:${tall ? 832 : h}px"><div class="paper">${paper}</div>${grips}</div>${tall ? '<i class="bead" style="height:178px"></i>' : ""}</div>${panel}${extra}</section>`
   }
 

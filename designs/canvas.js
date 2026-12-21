@@ -167,22 +167,30 @@
   ]
 })</pre></div>`
 
+  const tinyUnder = 210
   const tagText = { changed: "Changed", error: "Error" }
-  const strip = (title, { status = null, using = false, held = false, width = 999, mode = "auto" } = {}) => {
+  const strip = (title, { status = null, using = false, held = false, usable = true, width = 999, mode = "auto" } = {}) => {
     const tag = using ? '<span class="tag act">Esc to exit</span>' : status ? `<span class="tag ${status}">${tagText[status]}</span>` : ""
-    return `<div class="${cls("strip", held && "held", width < 210 && "tiny")}"><span class="title">${esc(title)}</span>${tag}<span class="ctrls">${motion(mode)}${sep}${ib("pointer", using ? "Stop using page (Esc)" : "Use page (Enter)", cls("mode", using && "on"))}${ib("reload", "Reload (R)", "rl")}${ib("full", "Full screen (F)")}</span></div>`
+    const controls = `<span class="ctrls">${motion(mode)}${sep}${ib("pointer", using ? "Stop using page (Esc)" : "Use page (Enter)", cls("mode", using && "on"))}${ib("reload", "Reload (R)", "rl")}${ib("full", "Full screen (F)")}</span>`
+    return `<div class="${cls("strip", held && "held", width < tinyUnder && "tiny")}"><span class="title">${esc(title)}</span>${tag}${usable || held ? controls : ""}</div>`
   }
   const errorNote = (text) => `<div class="err"><span>${esc(text)}</span></div>`
 
   const screens = {}
   const sketchUnder = 0.06
-  const thumb = (id, width, scale = 1) => {
+  const thumb = (id, width, scale = 1, draw = screens[id]) => {
     const frame = byId.get(id)
     const k = width / frame.w
-    const inside = k * scale < sketchUnder ? canvas.sketch(id) : screens[id](k * scale)
+    const inside = k * scale < sketchUnder ? canvas.sketch(id) : draw(k * scale)
     return `<div class="thumb" style="width:${frame.w}px;height:${frame.h}px;transform:scale(${k})">${inside}</div>`
   }
 
+  const spot = (frame, { zoom, x, y }) => ({
+    left: Math.round(x + frame.x * zoom),
+    top: Math.round(y + frame.y * zoom),
+    width: Math.round(frame.w * zoom),
+    height: Math.round(frame.h * zoom)
+  })
   const world = ({ zoom, x: ox, y: oy, width, height, scale = 1, selected = [], status = {}, errors = {}, using = null, hover = null, peek = null, query = "", mode = "auto" }) => {
     const parts = []
     for (const section of sections) {
@@ -192,13 +200,10 @@
       if (room >= 56 && y < height && y > -20) parts.push(`<div class="label" style="left:${left}px;top:${y}px">${esc(section.title)}<i>${section.frames.length}</i></div>`)
     }
     for (const frame of frames) {
-      const x = Math.round(ox + frame.x * zoom)
-      const y = Math.round(oy + frame.y * zoom)
-      const w = Math.round(frame.w * zoom)
-      const h = Math.round(frame.h * zoom)
+      const { left: x, top: y, width: w, height: h } = spot(frame, { zoom, x: ox, y: oy })
       if (x > width || y > height + 32 || x + w < 0 || y + h < 0) continue
       const look = cls("frame", selected.includes(frame.id) && "sel", peek === frame.id && "peek", query !== "" && !isMatch(frame, query) && "dim")
-      const head = w < 48 ? "" : strip(frame.label, { status: status[frame.id], using: using === frame.id, held: hover === frame.id || using === frame.id, width: w, mode })
+      const head = w < 48 ? "" : strip(frame.label, { status: status[frame.id], using: using === frame.id, held: hover === frame.id || using === frame.id, usable: scale === 1, width: w, mode })
       parts.push(`<div class="${look}" data-id="${frame.id}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">${thumb(frame.id, w, scale)}${head}${errors[frame.id] ? errorNote(errors[frame.id]) : ""}</div>`)
     }
     return `<div class="world">${parts.join("")}</div>`
@@ -218,7 +223,7 @@
     const { width = 1440, height = 900 } = view
     const right = insp === null ? 0 : 288
     const picked = marks.selected?.length ?? 0
-    return `<div class="ui board ${theme}" style="--ir:${right}px">${view.zoom === undefined ? "" : world({ ...view, width, height, scale, ...marks })}${leftBar({ open, usable: view.zoom !== undefined })}${rightBar({ live, waiting, zoom: Math.round((view.zoom ?? 1) * 100), dark: theme === "dark", inspector: insp !== null })}${picked > 1 ? selectionBar(picked) : ""}${list({ dock: cls(open && "open", open && !still && "enter"), query: marks.query, selected: marks.selected, status: marks.status, ...tree })}${insp === null ? "" : inspector(insp)}${extra}</div>`
+    return `<div class="ui board ${theme}" style="--ir:${right}px">${view.zoom === undefined ? "" : world({ ...view, width, height, scale, ...marks })}${leftBar({ open, usable: view.zoom !== undefined })}${rightBar({ live, waiting, zoom: Math.round((view.zoom ?? 1) * 100), dark: theme === "dark", inspector: insp !== null })}${picked > 1 ? selectionBar(picked) : ""}${open || scale === 1 ? list({ dock: cls(open && "open", open && !still && "enter"), query: marks.query, selected: marks.selected, status: marks.status, ...tree }) : ""}${insp === null ? "" : inspector(insp)}${extra}</div>`
   }
 
   const show = (name) => {
@@ -226,21 +231,18 @@
     let drawn = null
     const draw = () => {
       const id = screens[`${name}:${root.dataset.state}`] === undefined ? name : `${name}:${root.dataset.state}`
-      const key = `${id} ${root.clientWidth}`
-      if (key === drawn) return
-      document.body.classList.toggle("settled", drawn !== null)
-      drawn = key
-      document.body.innerHTML = screens[id](1, root.clientWidth)
+      if (id === drawn) return
+      drawn = id
+      document.body.innerHTML = screens[id](1)
       canvas.wire(document.body)
     }
     draw()
     new MutationObserver(draw).observe(root, { attributes: true, attributeFilter: ["data-state"] })
-    new ResizeObserver(draw).observe(root)
   }
 
   window.canvas = {
     icons, sections, frames, byId, screens, show, sketch: () => "",
     esc, times, cls, ib, sep, motion, choice, tip, search, sizeField, cursor, flag, row, sectionHead, groupHead, kids, list,
-    leftBar, rightBar, selectionBar, inspector, settings, issues, blank, strip, errorNote, thumb, world, aim, board
+    leftBar, rightBar, selectionBar, inspector, settings, issues, blank, strip, tinyUnder, errorNote, thumb, spot, world, aim, board
   }
 })()
