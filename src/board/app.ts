@@ -411,8 +411,9 @@ export const makeApp = (host: HTMLElement, config: BoardConfig, server: Server |
 
   const refreshLive = (): void => {
     const view = camera.view
+    const room = Math.max(0, host.clientWidth - insets.left - insets.right) * Math.max(0, host.clientHeight - insets.top - insets.bottom)
     const open = new Set([...viewers].map((viewer) => viewer.id))
-    const candidates: Array<LiveWant & { readonly rank: number; readonly area: number; readonly shown: boolean }> = []
+    const candidates: Array<LiveWant & { readonly rank: number; readonly area: number; readonly held: boolean }> = []
     let interactAlive = false
     for (const id of order) {
       const entry = entries.get(id)
@@ -426,11 +427,12 @@ export const makeApp = (host: HTMLElement, config: BoardConfig, server: Server |
       if (area <= 0) continue
       if (interacting) {
         interactAlive = true
-        candidates.push({ frame, paused: false, area, rank: -1, shown: true })
+        candidates.push({ frame, paused: false, area, rank: -1, held: true })
         continue
       }
       const focused = id === focusId
       const shown = layer.status(id) !== null
+      const held = shown && area * 2 >= Math.min(room, frame.width * frame.height * view.zoom * view.zoom)
       const wide = shown || frame.width * view.zoom >= minWidth
       const moves = movesOf(entry) === true
       const paused = settings.motion === "pause"
@@ -439,16 +441,17 @@ export const makeApp = (host: HTMLElement, config: BoardConfig, server: Server |
         settings.motion === "play" ||
         (frame.capture === "none" && focused) ||
         (settings.motion === "auto" && moves && wide) ||
-        (paused && moves && shown)
+        (paused && moves && shown) ||
+        held
       if (!wants) continue
-      candidates.push({ frame, paused, area, rank: paused ? 2 : focused ? 0 : 1, shown })
+      candidates.push({ frame, paused, area, rank: paused ? 2 : focused ? 0 : 1, held })
     }
     if (interactId !== null && !interactAlive) {
       interactId = null
       layer.setInteractive(null)
       emit("interact")
     }
-    candidates.sort((a, b) => a.rank - b.rank || Number(b.shown) - Number(a.shown) || b.area - a.area)
+    candidates.sort((a, b) => a.rank - b.rank || Number(b.held) - Number(a.held) || b.area - a.area)
     const chosen = candidates.slice(0, liveMax)
     queued = new Set(candidates.slice(liveMax).filter((candidate) => !candidate.paused).map((candidate) => candidate.frame.id))
     layer.show(chosen)
