@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto"
+import { watch } from "node:fs"
 import { readdir, readFile, realpath, stat } from "node:fs/promises"
+import type { IncomingMessage, ServerResponse } from "node:http"
 import { extname, isAbsolute, join, posix, relative, resolve, sep } from "node:path"
-import type { Plugin } from "vite"
 import { frameScriptTag, injectHead, type ScriptMode } from "../src/runtime/frameScript.ts"
 
 interface DesignEntry {
@@ -16,7 +17,7 @@ export const designsBase = "/_designs/"
 
 const defaultSize = { width: 1440, height: 900 } as const
 
-const contentTypes: Readonly<Record<string, string>> = {
+export const contentTypes: Readonly<Record<string, string>> = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -37,7 +38,7 @@ const parseMode = (value: string | null): ScriptMode | null => (value === "live"
 
 const parseState = (value: string | null): string | null => (value !== null && /^[\w-]{1,64}$/.test(value) ? value : null)
 
-const servedDir = (root: string, dir: string): string | null => {
+export const servedDir = (root: string, dir: string): string | null => {
   const path = relative(root, dir)
   if (path === "" || path.startsWith("..") || isAbsolute(path)) return null
   return `/${path.split(sep).join("/")}/`
@@ -94,77 +95,99 @@ const readIndex = async (root: string): Promise<Array<DesignEntry>> => {
   }))
 }
 
-export const designs = (dir: string): Plugin => {
-  const root = resolve(dir)
-  let viteRoot = process.cwd()
-  return {
-    name: "designs",
-    configResolved(config) {
-      viteRoot = config.root
-    },
-    async generateBundle() {
-      const served = servedDir(viteRoot, root)
-      if (served === null) return
-      for (const file of await walk(root, root, () => true)) {
-        this.emitFile({ type: "asset", fileName: `${served.slice(1)}${file}`, source: await readFile(join(root, file)) })
+const parsePath = (text: string): string | null => {
+  try {
+    return decodeURIComponent(text).replace(/^\/+/, "")
+  } catch {
+    return null
+  }
+}
+
+export interface Designs {
+  readonly handle: (req: IncomingMessage, res: ServerResponse, rest: string, params: URLSearchParams) => void
+  readonly close: () => void
+}
+
+export const makeDesigns = (root: string, served: string | null): Designs => {
+  const clients = new Set<ServerResponse>()
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const watcher = watch(root, { recursive: true }, () => {
+    if (timer !== null) clearTimeout(timer)
+    timer = setTimeout(() => {
+      timer = null
+      for (const client of clients) client.write("data: changed\n\n")
+    }, 60)
+  })
+
+  const follow = (req: IncomingMessage, res: ServerResponse) => {
+    res.setHeader("content-type", "text/event-stream")
+    res.setHeader("cache-control", "no-store")
+    res.write(": ready\n\n")
+    clients.add(res)
+    req.on("close", () => clients.delete(res))
+  }
+
+  const sendIndex = (res: ServerResponse) => {
+    readIndex(root).then(
+      (entries) => {
+        res.setHeader("content-type", contentTypes[".json"] ?? "")
+        res.setHeader("cache-control", "no-store")
+        res.end(JSON.stringify({ dir: served, designs: entries }))
+      },
+      (error: unknown) => {
+        res.statusCode = 500
+        res.end(`design index failed: ${String(error)}`)
       }
-    },
-    configureServer(server) {
-      server.watcher.add(root)
-      let timer: ReturnType<typeof setTimeout> | null = null
-      const changed = (path: string) => {
-        if (!resolve(path).startsWith(root + sep)) return
-        if (timer !== null) clearTimeout(timer)
-        timer = setTimeout(() => {
-          timer = null
-          server.ws.send({ type: "custom", event: "designs:changed" })
-        }, 60)
-      }
-      server.watcher.on("change", changed)
-      server.watcher.on("add", changed)
-      server.watcher.on("unlink", changed)
-      server.middlewares.use(designsBase, (req, res, next) => {
-        const [pathPart, queryPart] = (req.url ?? "/").split("?")
-        const path = decodeURIComponent(pathPart ?? "/").replace(/^\/+/, "")
-        const params = new URLSearchParams(queryPart ?? "")
-        const mode = parseMode(params.get("fb")) ?? (req.headers["sec-fetch-dest"] === "iframe" ? "live" : null)
-        if (path === "index.json") {
-          readIndex(root).then(
-            (entries) => {
-              res.setHeader("content-type", contentTypes[".json"] ?? "")
-              res.setHeader("cache-control", "no-store")
-              res.end(JSON.stringify({ dir: servedDir(server.config.root, root), designs: entries }))
-            },
-            next
-          )
-          return
-        }
-        const full = resolve(root, path)
-        if (!full.startsWith(root + sep)) {
+    )
+  }
+
+  const sendFile = (req: IncomingMessage, res: ServerResponse, path: string, params: URLSearchParams) => {
+    const mode = parseMode(params.get("fb")) ?? (req.headers["sec-fetch-dest"] === "iframe" ? "live" : null)
+    const full = resolve(root, path)
+    if (!full.startsWith(root + sep)) {
+      res.statusCode = 403
+      res.end()
+      return
+    }
+    const missing = () => {
+      res.statusCode = 404
+      res.end("not found")
+    }
+    Promise.all([realpath(root), realpath(full)])
+      .then(async ([base, real]) => {
+        if (!real.startsWith(base + sep)) {
           res.statusCode = 403
           res.end()
           return
         }
-        const missing = () => {
-          res.statusCode = 404
-          res.end("not found")
-        }
-        Promise.all([realpath(root), realpath(full)])
-          .then(async ([base, real]) => {
-            if (!real.startsWith(base + sep)) {
-              res.statusCode = 403
-              res.end()
-              return
-            }
-            if (!(await stat(real)).isFile()) return missing()
-            const type = extname(full).toLowerCase()
-            const bytes = await readFile(real)
-            res.setHeader("content-type", contentTypes[type] ?? "application/octet-stream")
-            res.setHeader("cache-control", "no-cache")
-            res.end(mode !== null && type === ".html" ? injectHead(bytes.toString("utf8"), frameScriptTag(parseState(params.get("state")), mode)) : bytes)
-          })
-          .catch(missing)
+        if (!(await stat(real)).isFile()) return missing()
+        const type = extname(full).toLowerCase()
+        const bytes = await readFile(real)
+        res.setHeader("content-type", contentTypes[type] ?? "application/octet-stream")
+        res.setHeader("cache-control", "no-cache")
+        res.end(mode !== null && type === ".html" ? injectHead(bytes.toString("utf8"), frameScriptTag(parseState(params.get("state")), mode)) : bytes)
       })
-    }
+      .catch(missing)
   }
+
+  const handle = (req: IncomingMessage, res: ServerResponse, rest: string, params: URLSearchParams) => {
+    const path = parsePath(rest)
+    if (path === null) {
+      res.statusCode = 400
+      res.end("bad path")
+      return
+    }
+    if (path === "index.json") return sendIndex(res)
+    if (path === "events") return follow(req, res)
+    sendFile(req, res, path, params)
+  }
+
+  const close = () => {
+    if (timer !== null) clearTimeout(timer)
+    watcher.close()
+    for (const client of clients) client.end()
+    clients.clear()
+  }
+
+  return { handle, close }
 }

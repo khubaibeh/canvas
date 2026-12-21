@@ -1,20 +1,30 @@
 {
-  "name": "canvas",
-  "private": true,
-  "version": "0.0.0",
+  "name": "frame-board",
+  "version": "0.1.0",
+  "description": "Show a folder of HTML designs on one zoomable board",
   "type": "module",
+  "bin": {
+    "frameboard": "dist/cli/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "dev": "vite",
-    "build": "pnpm check && vite build",
-    "check": "tsrs && tsrs -p tsconfig.node.json"
-  },
-  "devDependencies": {
-    "@types/node": "^26.6.11",
-    "playwright-core": "1.65.1",
-    "tsrs": "7.1.0-rc.1",
-    "vite": "^8.4.2"
+    "build": "pnpm check && vite build && vite build --ssr server/cli.ts --outDir dist/cli",
+    "check": "tsrs && tsrs -p tsconfig.node.json",
+    "prepack": "pnpm build"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "^5.3.2"
+    "playwright-core": "1.65.1"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@types/node": "^26.6.11",
+    "tsrs": "7.1.0-rc.1",
+    "vite": "^8.4.2"
   }
 }

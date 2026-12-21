@@ -1,10 +1,8 @@
 import { defineConfig } from "vite"
-import { chromium } from "./server/chromium.ts"
-import { designs } from "./server/designs.ts"
-
-const designsDir = process.env.DESIGNS_DIR ?? "designs"
+import { frameboard } from "./server/vite.ts"
 
 export default defineConfig({
-  plugins: [designs(designsDir), chromium(designsDir)],
-  server: { port: Number(process.env.PORT ?? 5190), strictPort: true }
+  plugins: [frameboard(process.env.DESIGNS_DIR ?? "designs")],
+  server: { port: Number(process.env.PORT ?? 5190), strictPort: true },
+  build: { outDir: "dist/app" }
 })

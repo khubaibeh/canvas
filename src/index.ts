@@ -50,12 +50,13 @@ export const board = async (config: BoardConfig): Promise<App> => {
   const refresh = (): void => {
     app.designsChanged().catch((error: unknown) => console.error("design index reload failed", error))
   }
-  import.meta.hot?.on("designs:changed", refresh)
+  const changes = server === null ? null : new EventSource(`${server.base}/_designs/events`)
+  changes?.addEventListener("message", refresh)
   const unmount = mountUi(host, app)
   return {
     ...app,
     destroy: () => {
-      import.meta.hot?.off("designs:changed", refresh)
+      changes?.close()
       unmount()
       app.destroy()
       if (config.mount === undefined) host.remove()
