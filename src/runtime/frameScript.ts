@@ -17,6 +17,7 @@ export type Report =
   | { readonly kind: "motion"; readonly moves: boolean }
   | { readonly kind: "error"; readonly message: string }
   | { readonly kind: "key"; readonly key: string }
+  | { readonly kind: "press" }
   | {
       readonly kind: "wheel"
       readonly dx: number
@@ -286,6 +287,7 @@ const install = (options: Options): void => {
     },
     true
   )
+  window.addEventListener("pointerdown", () => post({ kind: "press" }), true)
   window.addEventListener(
     "wheel",
     (event) => {

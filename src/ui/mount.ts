@@ -7,14 +7,14 @@ import { mountFull } from "./full.ts"
 import { mountHud } from "./hud.ts"
 import { attachInput } from "./input.ts"
 import { mountInspector } from "./inspector.ts"
+import { mountFrameList } from "./list.ts"
 import { toggledMotion } from "./motion.ts"
 import { mountNotices } from "./notices.ts"
 import { type Link, loadSaved, readLink, type Runtime, store, writeLink } from "./persist.ts"
-import { mountSidebar } from "./sidebar.ts"
 import { type Pick, UiState } from "./state.ts"
 
 const narrowWidth = 760
-const sideWidth = 240
+const listWidth = 240
 const inspectorWidth = 288
 const frameZoom = 2
 const sectionZoom = 1.2
@@ -48,8 +48,9 @@ export const mountUi = (host: HTMLElement, app: App): (() => void) => {
   const { signal } = life
   const ui = el("div", "fb-ui")
   host.append(ui)
-  const state = new UiState()
   const saved = loadSaved()
+  const state = new UiState(saved.collapsed)
+  state.on("folds", () => store({ collapsed: [...state.folded] }))
   if (saved.theme !== null) app.setTheme(saved.theme)
   const toggleTheme = (): void => {
     const next = app.theme() === "dark" ? "light" : "dark"
@@ -82,15 +83,31 @@ export const mountUi = (host: HTMLElement, app: App): (() => void) => {
   }
 
   const chrome = mountChrome(ui, app, state, { openFull: openFrame, interact }, signal)
-  const sidebar = mountSidebar(ui, app, state, { focus })
   mountBulk(ui, app, state, { selected, focus, openFull })
-  mountHud(ui, app, state, { toggleTheme })
+  const hud = mountHud(ui, app, state, { toggleTheme })
+  let narrow = host.clientWidth < narrowWidth
+  const list = mountFrameList(ui, app, state, hud.frames, {
+    kind: "board",
+    chosen: () => state.selection,
+    pick(id, how) {
+      state.select([id], how)
+      if (how === "toggle") return
+      focus([id])
+      if (narrow) list.close()
+    },
+    filter: (matches) => state.search(matches),
+    changed(mode) {
+      layoutPanels()
+      if (!narrow) store({ side: mode === "pinned" })
+    }
+  }, signal)
   mountInspector(ui, app, state, { selected })
   mountNotices(ui, app)
   const full = mountFull(ui, app, state, saved.full, {
     save(prefs) {
       store({ full: prefs })
     },
+    open: openFull,
     back(id) {
       state.select([id], "replace")
       app.focus([id], { animate: true, maxZoom: frameZoom })
@@ -98,13 +115,9 @@ export const mountUi = (host: HTMLElement, app: App): (() => void) => {
   }, signal)
   attachInput(app, state, chrome, { interact, focusSection }, signal)
 
-  let narrow = host.clientWidth < narrowWidth
   const layoutPanels = (): void => {
-    ui.classList.toggle("fb-side-over", narrow)
-    ui.classList.toggle("fb-noside", !state.side)
-    const left = state.side && !narrow ? sideWidth : 0
+    const left = list.mode === "pinned" && !narrow ? listWidth : 0
     const right = state.inspector ? inspectorWidth : 0
-    ui.style.setProperty("--fb-il", `${left}px`)
     ui.style.setProperty("--fb-ir", `${right}px`)
     app.setInsets({ top: 0, right, bottom: 0, left })
   }
@@ -112,14 +125,11 @@ export const mountUi = (host: HTMLElement, app: App): (() => void) => {
     const next = host.clientWidth < narrowWidth
     if (next === narrow) return
     narrow = next
-    if (narrow) state.setSide(false)
+    if (narrow) list.close()
     layoutPanels()
   })
-  state.setSide(narrow ? false : (saved.side ?? true))
-  state.on("panels", () => {
-    layoutPanels()
-    if (!narrow) store({ side: state.side })
-  })
+  state.on("panels", layoutPanels)
+  if (!narrow && (saved.side ?? true)) list.pin()
   layoutPanels()
 
   const linkNow = (): Link | null => {
@@ -186,7 +196,9 @@ export const mountUi = (host: HTMLElement, app: App): (() => void) => {
     const mod = event.metaKey || event.ctrlKey
     if (state.full !== null) {
       if (mod || event.altKey) return
-      if (key === "Escape") full.close()
+      if (key === "Escape") full.escape()
+      else if (key === "[") full.list.toggle()
+      else if (key === "/") full.list.search()
       else if (key === "ArrowLeft") full.step(-1)
       else if (key === "ArrowRight") full.step(1)
       else if (key === "k") full.toggleMotion()
@@ -216,8 +228,8 @@ export const mountUi = (host: HTMLElement, app: App): (() => void) => {
     if (event.shiftKey && event.code === "Digit1") app.fit({ animate: true })
     else if (event.shiftKey && event.code === "Digit2") focus(ids)
     else if (event.shiftKey && event.code === "Digit0") app.zoomAt(center().x, center().y, 1 / app.view().zoom)
-    else if (key === "/") sidebar.focusSearch()
-    else if (key === "[") state.setSide(!state.side)
+    else if (key === "/") list.search()
+    else if (key === "[") list.toggle()
     else if (key === "i") state.setInspector(!state.inspector)
     else if (key === "Escape") state.clear()
     else if (key === "f" && first !== undefined) openFull(first, ids)

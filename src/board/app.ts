@@ -243,6 +243,9 @@ export const makeApp = (host: HTMLElement, config: BoardConfig, server: Server |
     switch (report.kind) {
       case "hello":
         return
+      case "press":
+        window.dispatchEvent(new PointerEvent("pointerdown"))
+        return
       case "ready":
         if (entry.frame.autoHeight && entry.frame.capture === "none" && state.height !== report.height) {
           state.height = report.height
@@ -303,12 +306,12 @@ export const makeApp = (host: HTMLElement, config: BoardConfig, server: Server |
     idle: () => refreshLive()
   })
 
-  const errorOf = (entry: Entry): string | null => {
+  const failureOf = (entry: Entry): string | null => {
     const probe = probeOf(entry.frame)
-    const state = stateOf(entry.spec)
-    if (probe?.kind === "failed") return probe.error
-    return state.loadError ?? probe?.error ?? state.liveError
+    return probe?.kind === "failed" ? probe.error : stateOf(entry.spec).loadError
   }
+
+  const errorOf = (entry: Entry): string | null => failureOf(entry) ?? probeOf(entry.frame)?.error ?? stateOf(entry.spec).liveError
 
   const movesOf = (entry: Entry): boolean | null => {
     if (!isControllable(entry.frame.origin)) return null
@@ -481,6 +484,7 @@ export const makeApp = (host: HTMLElement, config: BoardConfig, server: Server |
       rect: rectOf(frame),
       status: statusOf(entry),
       error: errorOf(entry),
+      failed: failureOf(entry) !== null,
       moves: movesOf(entry),
       controllable: isControllable(frame.origin),
       settings: entry.settings,

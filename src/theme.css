@@ -20,6 +20,7 @@
   --fb-sel-fill:#0d6efd14;
   --fb-dim:#efefefcc;
   --fb-shadow:0 1px 2px #0000000d,0 6px 20px #00000012;
+  --fb-lift:0 0 0 1px #00000014,0 1px 2px #0000000f,0 12px 32px #0000001f;
   --fb-changed:#b47b14;
   --fb-error:#cf3f37
 }
@@ -42,6 +43,7 @@
   --fb-sel-fill:#3d8bff1f;
   --fb-dim:#1c1c1ccc;
   --fb-shadow:0 1px 2px #00000040,0 8px 24px #00000038;
+  --fb-lift:0 0 0 1px #ffffff1c,0 1px 2px #00000052,0 16px 40px #00000070;
   --fb-changed:#d9a13d;
   --fb-error:#e8625b
 }

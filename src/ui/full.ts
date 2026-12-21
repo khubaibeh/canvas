@@ -3,19 +3,22 @@ import { actionOf, button, el, watchSize } from "./dom.ts"
 import { icons } from "./icons.ts"
 import { zoomFactor } from "./input.ts"
 import { frameLabel } from "./label.ts"
+import { type FrameList, mountFrameList } from "./list.ts"
 import { makeMotionSwitch } from "./motion.ts"
 import { type Device, devices, type Dims, type FullPrefs, sideMax, sideMin, zoomMax } from "./persist.ts"
 import type { UiState } from "./state.ts"
 
 export interface FullActions {
   back(id: string): void
+  open(id: string, list: ReadonlyArray<string>): void
   save(prefs: FullPrefs): void
 }
 
 export interface FullView {
+  readonly list: FrameList
   step(delta: number): void
   zoom(factor: number | "fit" | "actual"): void
-  close(): void
+  escape(): void
   toggleMotion(): void
   reload(): void
 }
@@ -59,6 +62,7 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, prefs: Full
   root.inert = true
   root.tabIndex = -1
   const bar = el("div", "fb-fsbar")
+  const frames = button("fb-ib", icons.side, "Frames ([)", "frames")
   const back = el("button", "fb-back", `${icons.left}Board`)
   back.type = "button"
   back.title = "Back to board (Esc)"
@@ -90,6 +94,7 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, prefs: Full
   const count = el("span", "fb-cnt")
   const level = el("span", "fb-zv")
   bar.append(
+    frames,
     back,
     title,
     meta,
@@ -137,6 +142,25 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, prefs: Full
   let mode: Motion = "auto"
   let zoom: number | null = prefs.zoom
   let held: number | null = null
+
+  const list = mountFrameList(
+    root,
+    app,
+    state,
+    frames,
+    {
+      kind: "full",
+      chosen: () => new Set(state.full === null ? [] : [state.full.id]),
+      pick(id) {
+        if (state.full !== null) actions.open(id, state.full.list)
+      },
+      filter: () => undefined,
+      changed(dock) {
+        if (dock === "closed" && state.full !== null && !root.contains(document.activeElement)) root.focus({ preventScroll: true })
+      }
+    },
+    signal
+  )
 
   const remember = (): void => actions.save({ device: size, custom, zoom, motion: chosen })
 
@@ -340,6 +364,7 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, prefs: Full
       frame.replaceChildren()
       root.classList.remove("fb-on")
       root.inert = true
+      list.close()
       return
     }
     const view = app.frame(full.id)
@@ -426,8 +451,12 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, prefs: Full
   })
 
   return {
+    list,
     step,
-    close,
+    escape() {
+      if (list.mode === "closed") close()
+      else list.close()
+    },
     zoom(factor) {
       if (factor === "fit") zoomTo(null)
       else if (factor === "actual") zoomTo(1)

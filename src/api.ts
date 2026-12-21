@@ -61,6 +61,7 @@ export interface FrameView {
   readonly rect: Rect
   readonly status: Status
   readonly error: string | null
+  readonly failed: boolean
   readonly moves: boolean | null
   readonly controllable: boolean
   readonly settings: Settings

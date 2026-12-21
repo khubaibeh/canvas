@@ -18,12 +18,15 @@ const segment = (label: string, value: string): HTMLElement => {
   return node
 }
 
-export const mountHud = (ui: HTMLElement, app: App, state: UiState, actions: HudActions): void => {
+export interface Hud {
+  readonly frames: HTMLButtonElement
+}
+
+export const mountHud = (ui: HTMLElement, app: App, state: UiState, actions: HudActions): Hud => {
   const left = el("div", "fb-float fb-hl fb-panel")
   const motion = makeMotionSwitch((mode) => app.setMotion("all", mode))
-  const side = button("fb-ib", icons.side, "Sidebar ([)", "side")
-  side.addEventListener("click", () => state.setSide(!state.side))
-  left.append(side, el("i", "fb-sep"), el("span", "fb-lab", "All frames"), motion.el)
+  const frames = button("fb-ib", icons.side, "Frames ([)", "frames")
+  left.append(frames, el("i", "fb-sep"), el("span", "fb-lab", "All frames"), motion.el)
 
   const right = el("div", "fb-float fb-hr fb-panel")
   const stats = el("span", "fb-stats")
@@ -98,8 +101,6 @@ export const mountHud = (ui: HTMLElement, app: App, state: UiState, actions: Hud
   const paintPanels = (): void => {
     inspect.classList.toggle("fb-on", state.inspector)
     inspect.setAttribute("aria-pressed", String(state.inspector))
-    side.classList.toggle("fb-on", state.side)
-    side.setAttribute("aria-pressed", String(state.side))
   }
 
   app.on("frames", paintMotion)
@@ -112,4 +113,5 @@ export const mountHud = (ui: HTMLElement, app: App, state: UiState, actions: Hud
   paintStats()
   paintTheme()
   paintPanels()
+  return { frames }
 }

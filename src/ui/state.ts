@@ -1,4 +1,4 @@
-export type Topic = "selection" | "search" | "peek" | "panels" | "full"
+export type Topic = "selection" | "search" | "peek" | "panels" | "folds" | "full"
 export type Pick = "replace" | "toggle" | "add"
 
 export interface Full {
@@ -10,11 +10,14 @@ export class UiState {
   private readonly listeners = new Map<Topic, Set<() => void>>()
   private chosen: ReadonlySet<string> = new Set()
   private found: ReadonlySet<string> | null = null
-  private term = ""
   private peeked: string | null = null
-  private sideOpen = true
   private inspectorOpen = false
+  private closedFolds: ReadonlySet<string>
   private fullView: Full | null = null
+
+  constructor(folded: ReadonlyArray<string>) {
+    this.closedFolds = new Set(folded)
+  }
 
   get selection(): ReadonlySet<string> {
     return this.chosen
@@ -24,20 +27,16 @@ export class UiState {
     return this.found
   }
 
-  get query(): string {
-    return this.term
-  }
-
   get peek(): string | null {
     return this.peeked
   }
 
-  get side(): boolean {
-    return this.sideOpen
-  }
-
   get inspector(): boolean {
     return this.inspectorOpen
+  }
+
+  get folded(): ReadonlySet<string> {
+    return this.closedFolds
   }
 
   get full(): Full | null {
@@ -63,8 +62,7 @@ export class UiState {
     this.setSelection(new Set())
   }
 
-  search(query: string, matches: ReadonlySet<string> | null): void {
-    this.term = query
+  search(matches: ReadonlySet<string> | null): void {
     this.found = matches
     this.emit("search")
   }
@@ -75,16 +73,17 @@ export class UiState {
     this.emit("peek")
   }
 
-  setSide(open: boolean): void {
-    if (open === this.sideOpen) return
-    this.sideOpen = open
-    this.emit("panels")
-  }
-
   setInspector(open: boolean): void {
     if (open === this.inspectorOpen) return
     this.inspectorOpen = open
     this.emit("panels")
+  }
+
+  toggleFold(key: string): void {
+    const next = new Set(this.closedFolds)
+    if (!next.delete(key)) next.add(key)
+    this.closedFolds = next
+    this.emit("folds")
   }
 
   setFull(full: Full | null): void {

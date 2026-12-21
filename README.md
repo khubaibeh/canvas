@@ -43,6 +43,7 @@ The board takes each frame's name from the page's `<title>`, or from the file na
 - Drag or scroll to pan. Pinch, or hold `Ctrl` and scroll, to zoom.
 - Click a frame to select it. Press `Enter` to use the page in place.
 - Press `F` to open the selected frame in full screen. Full screen can show the design at its own size, at tablet or mobile size, or at a size you type.
+- Use the list button to jump to a frame, on the board or in full screen. Rest on the button to peek at the list, or click it to keep the list open. Click outside the list to close it.
 - Up to three frames run as live pages at once. The rest show as image tiles.
 
 | Key | Action |
@@ -51,14 +52,14 @@ The board takes each frame's name from the page's `<title>`, or from the file na
 | `Shift` + `2` | Fit the selected frames |
 | `Shift` + `0` | Zoom to 100% |
 | `+` / `-` | Zoom in or out |
-| `/` | Search frames |
-| `[` | Show or hide the sidebar |
+| `/` | Search the list of frames |
+| `[` | Show or hide the list of frames |
 | `I` | Show or hide the inspector |
 | `T` | Switch between light and dark themes |
 | `R` | Reload the selected frames |
 | `K` | Play or pause motion in the selected frames |
 | `←` / `→` | Go to the previous or next frame in full screen |
-| `Esc` | Close full screen, or clear the selection |
+| `Esc` | Close the list in full screen, close full screen, or clear the selection |
 
 ## Where files go
 

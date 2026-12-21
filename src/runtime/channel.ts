@@ -4,7 +4,8 @@ const parseReport = (value: unknown): Report | null => {
   if (typeof value !== "object" || value === null || !("kind" in value)) return null
   switch (value.kind) {
     case "hello":
-      return { kind: "hello" }
+    case "press":
+      return { kind: value.kind }
     case "ready":
       return "width" in value && "height" in value && typeof value.width === "number" && typeof value.height === "number"
         ? { kind: "ready", width: value.width, height: value.height }
