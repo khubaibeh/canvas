@@ -1,11 +1,11 @@
 {
-  "name": "@khubaibeh/frame-board",
+  "name": "@khubaibeh/canvas",
   "version": "0.1.0",
   "description": "Show a folder of HTML designs on one zoomable board",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/khubaibeh/frame-board.git"
+    "url": "git+https://github.com/khubaibeh/canvas.git"
   },
   "type": "module",
   "bin": {

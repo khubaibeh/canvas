@@ -1,28 +1,28 @@
-# frame-board
+# canvas
 
-frame-board shows a folder of HTML designs on one zoomable board. Point it at a folder and it shows every `.html` file in it. You don't need a config file or a build step.
+canvas shows a folder of HTML designs on one zoomable board. Point it at a folder and it shows every `.html` file in it. You don't need a config file or a build step.
 
 ## Use it
 
 Run it in a folder of designs:
 
 ```sh
-npx @khubaibeh/frame-board
+npx @khubaibeh/canvas
 ```
 
 Or name the folder:
 
 ```sh
-npx @khubaibeh/frame-board ./designs
+npx @khubaibeh/canvas ./designs
 ```
 
 The board opens in your browser. Edit a design and the board shows the change.
 
-The first run downloads Chromium, about 280 MB. frame-board uses it to turn each design into sharp image tiles. Later runs skip the download.
+The first run downloads Chromium, about 280 MB. canvas uses it to turn each design into sharp image tiles. Later runs skip the download.
 
 | Option | What it does |
 | --- | --- |
-| `-p`, `--port <number>` | Use this port. The default is 5190. If the port is busy, frame-board takes the next free one. |
+| `-p`, `--port <number>` | Use this port. The default is 5190. If the port is busy, canvas takes the next free one. |
 | `--no-open` | Don't open the browser. |
 | `-h`, `--help` | Show the usage. |
 
@@ -65,9 +65,9 @@ The board takes each frame's name from the page's `<title>`, or from the file na
 - Image tiles go in `~/.cache/frameboard`. Delete the folder to clear them.
 - Chromium goes in `~/.cache/ms-playwright`.
 
-frame-board listens on `127.0.0.1` only, so other computers can't reach it.
+canvas listens on `127.0.0.1` only, so other computers can't reach it.
 
-## Work on frame-board
+## Work on canvas
 
 ```sh
 pnpm install
