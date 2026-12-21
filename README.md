@@ -44,6 +44,7 @@ The board takes each frame's name from the page's `<title>`, or from the file na
 - Click a frame to select it. Press `Enter` to use the page in place.
 - Press `F` to open the selected frame in full screen. Full screen can show the design at its own size, at tablet or mobile size, or at a size you type.
 - Use the list button to jump to a frame, on the board or in full screen. Rest on the button to peek at the list, or click it to keep the list open. Click outside the list to close it.
+- Rest on a button to see what it does and which key does the same.
 - Up to three frames run as live pages at once. The rest show as image tiles.
 
 | Key | Action |

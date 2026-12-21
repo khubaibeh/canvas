@@ -1,5 +1,6 @@
 import type { App } from "../api.ts"
 import { actionOf, button, el } from "./dom.ts"
+import { nameControl, setHint, setHintSide } from "./hint.ts"
 import { icons } from "./icons.ts"
 import { anyControllable, commonMotion, makeMotionSwitch } from "./motion.ts"
 import type { UiState } from "./state.ts"
@@ -25,22 +26,25 @@ export interface Hud {
 export const mountHud = (ui: HTMLElement, app: App, state: UiState, actions: HudActions): Hud => {
   const left = el("div", "fb-float fb-hl fb-panel")
   const motion = makeMotionSwitch((mode) => app.setMotion("all", mode))
-  const frames = button("fb-ib", icons.side, "Frames ([)", "frames")
+  const frames = button("fb-ib", icons.side, { label: "Frames", keys: ["["] }, "frames")
   left.append(frames, el("i", "fb-sep"), el("span", "fb-lab", "All frames"), motion.el)
 
+  setHintSide(left, "above")
+
   const right = el("div", "fb-float fb-hr fb-panel")
+  setHintSide(right, "above")
   const stats = el("span", "fb-stats")
   stats.setAttribute("aria-live", "off")
   const level = el("span", "fb-zv")
-  const theme = button("fb-ib", icons.moon, "Theme (T)", "theme")
-  const inspect = button("fb-ib", icons.inspect, "Inspector (I)", "inspect")
+  const theme = button("fb-ib", icons.moon, { label: "Dark theme", keys: ["T"] }, "theme")
+  const inspect = button("fb-ib", icons.inspect, { label: "Open inspector", keys: ["I"] }, "inspect")
   right.append(
     stats,
     el("i", "fb-sep"),
-    button("fb-ib", icons.minus, "Zoom out (-)", "out"),
+    button("fb-ib", icons.minus, { label: "Zoom out", keys: ["−"] }, "out"),
     level,
-    button("fb-ib", icons.plus, "Zoom in (+)", "in"),
-    button("fb-ib", icons.fit, "Fit all (Shift+1)", "fit"),
+    button("fb-ib", icons.plus, { label: "Zoom in", keys: ["+"] }, "in"),
+    button("fb-ib", icons.fit, { label: "Fit all", keys: ["Shift", "1"] }, "fit"),
     el("i", "fb-sep"),
     theme,
     inspect
@@ -67,7 +71,7 @@ export const mountHud = (ui: HTMLElement, app: App, state: UiState, actions: Hud
 
   const paintMotion = (): void => {
     const views = app.frames()
-    motion.show({ mode: commonMotion(views), usable: anyControllable(views) })
+    motion.show({ mode: commonMotion(views), usable: anyControllable(views), keyed: false })
   }
 
   let shownZoom = ""
@@ -87,20 +91,25 @@ export const mountHud = (ui: HTMLElement, app: App, state: UiState, actions: Hud
     const parts = [segment("Live", `${s.live}/${s.liveMax}`)]
     if (s.queued > 0) parts.push(segment("Waiting", String(s.queued)))
     stats.replaceChildren(...parts)
-    stats.title = `Capture: ${s.capture}. Tiles: ${Math.round(s.tileMB)} of ${Math.round(s.tileMBMax)} MB.`
+    setHint(stats, {
+      facts: [
+        ["Live pages", `${s.live} of ${s.liveMax}`],
+        ...(s.queued > 0 ? [["Waiting", String(s.queued)] as const] : []),
+        ["Image tiles", `${Math.round(s.tileMB)} of ${Math.round(s.tileMBMax)} MB`],
+        ["Capture", s.capture]
+      ]
+    })
   }
 
   const paintTheme = (): void => {
     const dark = app.theme() === "dark"
     theme.innerHTML = dark ? icons.sun : icons.moon
-    const label = dark ? "Light theme (T)" : "Dark theme (T)"
-    theme.title = label
-    theme.setAttribute("aria-label", label)
+    nameControl(theme, { label: dark ? "Light theme" : "Dark theme", keys: ["T"] })
   }
 
   const paintPanels = (): void => {
     inspect.classList.toggle("fb-on", state.inspector)
-    inspect.setAttribute("aria-pressed", String(state.inspector))
+    nameControl(inspect, { label: state.inspector ? "Close inspector" : "Open inspector", keys: ["I"] })
   }
 
   app.on("frames", paintMotion)

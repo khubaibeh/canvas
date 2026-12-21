@@ -1,8 +1,9 @@
 import type { App, FrameView, Status } from "../api.ts"
 import { pixelGrid } from "../camera/camera.ts"
 import { actionOf, button, el, watchSize } from "./dom.ts"
+import { nameControl, setCutHint, setHint, setHintSide } from "./hint.ts"
 import { icons } from "./icons.ts"
-import { frameLabel } from "./label.ts"
+import { changedHint, frameLabel, statusHint } from "./label.ts"
 import { makeMotionSwitch } from "./motion.ts"
 import type { UiState } from "./state.ts"
 
@@ -48,7 +49,6 @@ const paintTag = (tag: HTMLElement, view: FrameView, interacting: boolean): stri
   tag.hidden = kind === ""
   tag.className = `fb-tag fb-${kind}`
   tag.textContent = interacting ? "Esc to exit" : tagText[view.status]
-  tag.title = view.status === "changed" ? "The file changed. Reload to see it." : ""
   return kind
 }
 
@@ -73,11 +73,15 @@ export const mountChrome = (ui: HTMLElement, app: App, state: UiState, actions: 
   const shell = el("div", "fb-shell")
   const ring = el("div", "fb-ring")
   const head = el("div", "fb-head")
+  setHintSide(head, "above")
   const shellTag = el("span", "fb-tag")
   shellTag.hidden = true
   const shellTitle = el("span", "fb-title")
+  setCutHint(shellTitle)
   const ctrls = el("span", "fb-ctrls")
-  const useButton = button("fb-ib fb-mode", icons.pointer, "Use page (Enter)", "interact")
+  const useButton = button("fb-ib fb-mode", icons.pointer, { label: "Use page" }, "interact")
+  const reloadButton = button("fb-ib fb-rl", icons.reload, { label: "Reload" }, "reload")
+  const fullButton = button("fb-ib", icons.full, { label: "Full screen" }, "full")
   useButton.setAttribute("aria-pressed", "false")
   const shellMotion = makeMotionSwitch((mode) => {
     if (active !== null) app.setMotion([active], mode)
@@ -86,8 +90,8 @@ export const mountChrome = (ui: HTMLElement, app: App, state: UiState, actions: 
     shellMotion.el,
     el("i", "fb-sep"),
     useButton,
-    button("fb-ib fb-rl", icons.reload, "Reload (R)", "reload"),
-    button("fb-ib", icons.full, "Full screen (F)", "full")
+    reloadButton,
+    fullButton
   )
   head.append(shellTitle, shellTag, ctrls)
   shell.append(ring, head)
@@ -199,13 +203,16 @@ export const mountChrome = (ui: HTMLElement, app: App, state: UiState, actions: 
     const view = app.frame(active)
     if (view === null) return hideShell()
     const using = app.interacting() === view.id
+    const keyed = state.selection.size === 1 && state.selection.has(view.id)
     paintTag(shellTag, view, using)
+    setHint(shellTag, using ? null : view.status === "changed" ? changedHint : statusHint(view))
     useButton.classList.toggle("fb-on", using)
     useButton.setAttribute("aria-pressed", String(using))
-    useButton.title = using ? "Stop using page (Esc)" : "Use page (Enter)"
-    useButton.setAttribute("aria-label", useButton.title)
+    nameControl(useButton, using ? { label: "Stop using page", keys: ["Esc"] } : { label: "Use page", keys: keyed ? ["Enter"] : [] })
+    nameControl(reloadButton, { label: "Reload", keys: keyed ? ["R"] : [] })
+    nameControl(fullButton, { label: "Full screen", keys: keyed ? ["F"] : [] })
     shellTitle.textContent = frameLabel(view)
-    shellMotion.show({ mode: view.controllable ? view.settings.motion : null, usable: view.controllable })
+    shellMotion.show({ mode: view.controllable ? view.settings.motion : null, usable: view.controllable, keyed })
     shell.classList.toggle("fb-sel", state.selection.has(active))
     shell.classList.toggle("fb-tiny", view.rect.width * zoom < tinyWidth)
   }
@@ -346,7 +353,7 @@ export const mountChrome = (ui: HTMLElement, app: App, state: UiState, actions: 
       node.dataset["section"] = section.id
       node.textContent = section.title
       node.append(el("i", "", String(section.frames.length)))
-      node.title = `Select all in ${section.title}`
+      setHint(node, { label: `Select ${section.frames.length} ${section.frames.length === 1 ? "frame" : "frames"}` })
       world.append(node)
       return { el: node, x: section.rect.x, y: section.rect.y, room: section.rect.y - floor - labelGap }
     })

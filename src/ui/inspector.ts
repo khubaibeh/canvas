@@ -1,5 +1,6 @@
-import type { App, FrameView, Render, Settings } from "../api.ts"
+import type { App, FrameView, Render, Settings, Source } from "../api.ts"
 import { button, el } from "./dom.ts"
+import { setCutHint, setHint, setHintSide } from "./hint.ts"
 import { icons } from "./icons.ts"
 import { frameLabel } from "./label.ts"
 import { anyControllable, commonMotion, makeMotionSwitch } from "./motion.ts"
@@ -12,16 +13,32 @@ export interface InspectorActions {
 const renders: ReadonlyArray<Render> = ["auto", "tiles", "live", "image"]
 const keys: ReadonlyArray<keyof Settings> = ["render", "capture", "load", "motion", "still", "reload"]
 
-const pair = (list: HTMLElement, term: string, value: string, tag: string | null): void => {
+const renderHints: { readonly [K in Render]: string } = {
+  auto: "Live when it moves, tiles when it doesn't",
+  tiles: "Always image tiles",
+  live: "Always a live page",
+  image: "Always one image"
+}
+const sourceHints: { readonly [K in Source]: string } = {
+  default: "Canvas default",
+  board: "Set in the board config",
+  section: "Set for this section",
+  frame: "Set for this frame",
+  runtime: "Changed here"
+}
+
+const pair = (list: HTMLElement, term: string, value: string, tag: Source | null): void => {
   const dt = el("dt", "")
   dt.textContent = term
   const dd = el("dd", tag === null ? "fb-wide" : "")
   dd.textContent = value
-  dd.title = value
+  setCutHint(dd)
   list.append(dt, dd)
   if (tag === null) return
   const badge = el("span", `fb-src-tag fb-${tag}`)
   badge.textContent = tag
+  setHint(badge, { label: sourceHints[tag] })
+  setHintSide(badge, "left")
   list.append(badge)
 }
 
@@ -35,20 +52,26 @@ export const mountInspector = (ui: HTMLElement, app: App, state: UiState, action
   const panel = el("aside", "fb-insp fb-panel")
   panel.setAttribute("aria-label", "Inspector")
   panel.hidden = true
+  setHintSide(panel, "left")
   const header = el("header", "")
+  setHintSide(header, "below")
   const title = el("h2", "", "Inspector")
-  header.append(title, button("fb-ib", icons.x, "Close inspector (I)", "close"))
+  setCutHint(title)
+  header.append(title, button("fb-ib", icons.x, { label: "Close inspector", keys: ["I"] }, "close"))
   const body = el("div", "fb-body")
   panel.append(header, body)
   ui.append(panel)
 
   const motion = makeMotionSwitch((mode) => app.setMotion(actions.selected(), mode))
+  setHintSide(motion.el, "above")
   const render = el("span", "fb-ms fb-text")
+  setHintSide(render, "above")
   const renderButtons = renders.map((mode) => {
     const node = el("button", "")
     node.type = "button"
     node.textContent = mode.charAt(0).toUpperCase() + mode.slice(1)
     node.setAttribute("aria-pressed", "false")
+    setHint(node, { label: renderHints[mode] })
     node.addEventListener("click", () => app.set(actions.selected(), { render: mode }))
     render.append(node)
     return node
@@ -83,7 +106,7 @@ export const mountInspector = (ui: HTMLElement, app: App, state: UiState, action
     if (first.url !== null) pair(info, "URL", first.url, null)
     if (first.moves !== null) pair(info, "Moves", first.moves ? "Yes" : "No", null)
     const runtime = el("div", "")
-    motion.show({ mode: commonMotion(views), usable: anyControllable(views) })
+    motion.show({ mode: commonMotion(views), usable: anyControllable(views), keyed: true })
     const shared = views.every((view) => view.settings.render === first.settings.render) ? first.settings.render : null
     renders.forEach((mode, index) => renderButtons[index]?.setAttribute("aria-pressed", String(mode === shared)))
     reset.disabled = !views.some((view) => keys.some((key) => view.sources[key] === "runtime"))

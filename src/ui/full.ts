@@ -1,10 +1,11 @@
 import type { App, Motion, Viewer } from "../api.ts"
 import { actionOf, button, el, watchSize } from "./dom.ts"
+import { nameControl, setCutHint, setHint, setHintSide } from "./hint.ts"
 import { icons } from "./icons.ts"
 import { zoomFactor } from "./input.ts"
 import { frameLabel } from "./label.ts"
 import { type FrameList, mountFrameList } from "./list.ts"
-import { makeMotionSwitch } from "./motion.ts"
+import { makeMotionSwitch, nextMotion } from "./motion.ts"
 import { type Device, devices, type Dims, type FullPrefs, sideMax, sideMin, zoomMax } from "./persist.ts"
 import type { UiState } from "./state.ts"
 
@@ -37,6 +38,8 @@ const notchPx = 100
 const notchStep = 10
 const stepPx = notchPx / notchStep
 
+const sizeText = ([width, height]: Dims): string => `${width}\u202f×\u202f${height}`
+
 const clampSide = (value: number): number => Math.min(sideMax, Math.max(sideMin, value))
 
 const sideOf = (text: string, last: number, done: boolean): number => {
@@ -51,8 +54,8 @@ const sideInput = (label: string): HTMLInputElement => {
   node.inputMode = "numeric"
   node.maxLength = 5
   node.autocomplete = "off"
-  node.title = label
   node.setAttribute("aria-label", label)
+  setHint(node, { label, keys: ["↑", "↓"] })
   return node
 }
 
@@ -62,12 +65,14 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, prefs: Full
   root.inert = true
   root.tabIndex = -1
   const bar = el("div", "fb-fsbar")
-  const frames = button("fb-ib", icons.side, "Frames ([)", "frames")
+  setHintSide(bar, "below")
+  const frames = button("fb-ib", icons.side, { label: "Frames", keys: ["["] }, "frames")
   const back = el("button", "fb-back", `${icons.left}Board`)
   back.type = "button"
-  back.title = "Back to board (Esc)"
+  nameControl(back, { label: "Back to board", keys: ["Esc"] })
   back.dataset["a"] = "close"
   const title = el("span", "fb-fst")
+  setCutHint(title)
   const meta = el("span", "fb-fsm")
   const sides = el("span", "fb-wh")
   const widthInput = sideInput("Width")
@@ -82,6 +87,7 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, prefs: Full
     node.type = "button"
     node.textContent = deviceLabels[value]
     node.dataset["device"] = value
+    setHint(node, () => ({ label: value === "custom" ? "Set your own size" : sizeText(sizeOf(value)) }))
     device.append(node)
     return [value, node] as const
   })
@@ -89,8 +95,7 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, prefs: Full
   const open = el("a", "fb-ib", icons.external)
   open.target = "_blank"
   open.rel = "noopener"
-  open.title = "Open in new tab"
-  open.setAttribute("aria-label", "Open in new tab")
+  nameControl(open, { label: "Open in new tab" })
   const count = el("span", "fb-cnt")
   const level = el("span", "fb-zv")
   bar.append(
@@ -102,26 +107,27 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, prefs: Full
     sides,
     device,
     el("i", "fb-sep"),
-    button("fb-ib", icons.minus, "Zoom out (-)", "out"),
+    button("fb-ib", icons.minus, { label: "Zoom out", keys: ["−"] }, "out"),
     level,
-    button("fb-ib", icons.plus, "Zoom in (+)", "in"),
-    button("fb-ib", icons.fit, "Fit (Shift+1)", "fit"),
+    button("fb-ib", icons.plus, { label: "Zoom in", keys: ["+"] }, "in"),
+    button("fb-ib", icons.fit, { label: "Fit", keys: ["Shift", "1"] }, "fit"),
     el("i", "fb-sep"),
     motion.el,
-    button("fb-ib", icons.restart, "Restart", "restart"),
-    button("fb-ib", icons.reload, "Reload (R)", "reload"),
+    button("fb-ib", icons.restart, { label: "Restart animations" }, "restart"),
+    button("fb-ib", icons.reload, { label: "Reload", keys: ["R"] }, "reload"),
     open,
     el("i", "fb-sep"),
-    button("fb-ib", icons.left, "Previous (←)", "prev"),
+    button("fb-ib", icons.left, { label: "Previous", keys: ["←"] }, "prev"),
     count,
-    button("fb-ib", icons.right, "Next (→)", "next")
+    button("fb-ib", icons.right, { label: "Next", keys: ["→"] }, "next")
   )
   const stage = el("div", "fb-fsb")
   const box = el("div", "fb-fsx")
   const frame = el("div", "fb-fsf")
   const grips = edges.map((edge) => {
     const grip = el("span", `fb-grip fb-grip-${edge}`)
-    grip.title = "Drag to resize"
+    setHint(grip, { label: "Drag to resize" })
+    setHintSide(grip, "right")
     grip.hidden = true
     box.append(grip)
     return [edge, grip] as const
@@ -164,12 +170,14 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, prefs: Full
 
   const remember = (): void => actions.save({ device: size, custom, zoom, motion: chosen })
 
-  const dims = (): Dims => {
-    if (size === "custom" && custom !== null) return custom
-    if (size === "tablet" || size === "mobile") return deviceSize[size]
+  const sizeOf = (device: Device): Dims => {
+    if (device === "custom" && custom !== null) return custom
+    if (device === "tablet" || device === "mobile") return deviceSize[device]
     const view = current === null ? null : app.frame(current)
     return view === null ? [1, 1] : [view.width, view.height]
   }
+
+  const dims = (): Dims => sizeOf(size)
 
   const fitScale = (width: number, height: number): number =>
     Math.min(1, (stage.clientWidth - gutterX) / width, (stage.clientHeight - gutterY) / height)
@@ -181,7 +189,7 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, prefs: Full
     frame.style.width = `${Math.round(width * scale)}px`
     frame.style.height = `${Math.round(height * scale)}px`
     viewer.resize(width, height)
-    meta.textContent = `${width}\u202f×\u202f${height}`
+    meta.textContent = sizeText([width, height])
     meta.hidden = size === "custom"
     sides.hidden = size !== "custom"
     if (document.activeElement !== widthInput) widthInput.value = String(width)
@@ -290,8 +298,7 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, prefs: Full
   wireSide(heightInput, 1)
 
   const showTip = (grip: HTMLElement): void => {
-    const [width, height] = dims()
-    tip.textContent = `${width}\u202f×\u202f${height}`
+    tip.textContent = sizeText(dims())
     tip.hidden = false
     const area = root.getBoundingClientRect()
     const seen = stage.getBoundingClientRect()
@@ -352,7 +359,7 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, prefs: Full
     mode = next
     viewer?.setMotion(next)
     const view = current === null ? null : app.frame(current)
-    motion.show({ mode, usable: view?.controllable ?? false })
+    motion.show({ mode, usable: view?.controllable ?? false, keyed: true })
   }
 
   const show = (): void => {
@@ -385,7 +392,7 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, prefs: Full
     open.setAttribute("aria-disabled", String(view.url === null))
     const at = full.list.indexOf(full.id)
     count.textContent = `${at + 1} of ${full.list.length}`
-    motion.show({ mode: view.controllable ? mode : null, usable: view.controllable })
+    motion.show({ mode: view.controllable ? mode : null, usable: view.controllable, keyed: true })
     layout()
     if (!root.contains(document.activeElement)) root.focus({ preventScroll: true })
   }
@@ -463,7 +470,7 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, prefs: Full
       else zoomBy(factor)
     },
     toggleMotion() {
-      if (current !== null && app.frame(current)?.controllable === true) setMotion(mode === "pause" ? "play" : "pause")
+      if (current !== null && app.frame(current)?.controllable === true) setMotion(nextMotion(mode))
     },
     reload() {
       viewer?.reload()

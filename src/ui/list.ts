@@ -1,10 +1,10 @@
 import type { App, FrameView, SectionView } from "../api.ts"
 import { type DockMode, makeDock } from "./dock.ts"
 import { el, watchSize } from "./dom.ts"
+import { isCut, type NameHint, setHint, setHintSide } from "./hint.ts"
 import { icons } from "./icons.ts"
-import { frameLabel, showsSize, variantLabel } from "./label.ts"
+import { errorTitle, frameLabel, showsSize, statusHint, variantLabel } from "./label.ts"
 import type { Pick, UiState } from "./state.ts"
-import { makeTip, type TipLines } from "./tip.ts"
 
 export interface FrameListPlace {
   readonly kind: "board" | "full"
@@ -42,7 +42,7 @@ interface Name {
 
 interface Flag {
   readonly kind: "changed" | "error"
-  readonly lines: TipLines
+  readonly hint: NameHint
 }
 
 interface Line {
@@ -69,8 +69,6 @@ interface Fold {
   readonly kind: "section" | "screen"
 }
 
-const nameWaitMs = 400
-const flagWaitMs = 120
 const revealPad = 24
 
 const shapeOf = (view: FrameView): Shape => (view.width >= 1024 ? "desktop" : view.width >= 600 ? "tablet" : "mobile")
@@ -105,24 +103,20 @@ const namesOf = (frames: ReadonlyArray<FrameView>): ReadonlyArray<Name> => {
   return frames.map((view) => ({ label: clear ? (view.variant?.state ?? "") : variantLabel(view), run: view.variant?.size ?? "" }))
 }
 
-const errorTitle = (view: FrameView): string => (view.failed ? "Failed to load" : "Page error")
-
-const changedFlag: Flag = { kind: "changed", lines: ["File changed", "Reload to see it"] }
-
 const flagOf = (view: FrameView): Flag | null => {
-  if (view.error !== null) return { kind: "error", lines: [errorTitle(view), view.error] }
-  return view.status === "changed" ? changedFlag : null
+  const hint = statusHint(view)
+  return hint === null ? null : { kind: view.error === null ? "changed" : "error", hint }
 }
 
 const groupFlagOf = (views: ReadonlyArray<FrameView>): Flag | null => {
   const broken = views.filter((view) => view.error !== null)
   const [first, ...rest] = broken
-  if (first === undefined) return views.some((view) => view.status === "changed") ? changedFlag : null
-  if (rest.length === 0) return { kind: "error", lines: [errorTitle(first), variantLabel(first)] }
-  return { kind: "error", lines: [`${broken.length} frames ${broken.every((view) => view.failed) ? "failed to load" : "have errors"}`] }
+  if (first === undefined) return views.flatMap((view) => flagOf(view) ?? [])[0] ?? null
+  if (rest.length === 0) return { kind: "error", hint: { label: errorTitle(first), more: variantLabel(first) } }
+  return { kind: "error", hint: { label: `${broken.length} frames ${broken.every((view) => view.failed) ? "failed to load" : "have errors"}` } }
 }
 
-const sameFlag = (a: Flag | null, b: Flag | null): boolean => a?.kind === b?.kind && a?.lines.join("\n") === b?.lines.join("\n")
+const sameFlag = (a: Flag | null, b: Flag | null): boolean => a?.hint.label === b?.hint.label && a?.hint.more === b?.hint.more
 
 const mark = (node: HTMLElement, label: string, words: ReadonlyArray<string>): void => {
   const lower = label.toLowerCase()
@@ -167,7 +161,8 @@ export const mountFrameList = (
   tree.append(body)
   panel.append(...(place.kind === "board" ? [tree, search] : [search, tree]))
   layer.append(panel)
-  const tip = makeTip(layer, panel, signal)
+  setHintSide(panel, "right")
+  setHint(toggle, null)
 
   let built = ""
   let words: ReadonlyArray<string> = []
@@ -176,7 +171,6 @@ export const mountFrameList = (
   let chosen: ReadonlySet<string> = new Set()
   let rows = new Map<string, Row>()
   let folds: ReadonlyArray<Fold> = []
-  let lines = new Map<Element, Line>()
 
   const makeLine = (className: string, label: string, full: string): Line => {
     const node = el("button", className)
@@ -186,7 +180,7 @@ export const mountFrameList = (
     const flag = el("span", "fb-flag")
     flag.hidden = true
     const line: Line = { el: node, name, label, full, flag, shown: null }
-    lines.set(node, line)
+    setHint(node, () => (isCut(name) ? { label: full } : null))
     return line
   }
 
@@ -196,8 +190,8 @@ export const mountFrameList = (
     line.flag.hidden = flag === null
     line.flag.className = flag === null ? "fb-flag" : `fb-flag fb-${flag.kind}`
     line.flag.innerHTML = flag === null ? "" : flag.kind === "error" ? icons.failed : icons.edited
-    line.el.setAttribute("aria-label", [line.full, ...(flag?.lines ?? [])].join(", "))
-    if (line.el.matches(":hover")) tip.hide()
+    line.el.setAttribute("aria-label", [line.full, flag?.hint.label, flag?.hint.more].filter((part) => part !== undefined).join(", "))
+    setHint(line.flag, flag?.hint ?? null)
   }
 
   const makeRow = (view: FrameView, { label, run }: Name, section: SectionView): HTMLElement => {
@@ -238,7 +232,6 @@ export const mountFrameList = (
 
   const build = (parts: ReadonlyArray<Part>): void => {
     rows = new Map()
-    lines = new Map()
     active = null
     const made: Array<Fold> = []
     body.replaceChildren(
@@ -349,7 +342,6 @@ export const mountFrameList = (
     matches = words.length === 0 ? null : found
     paintFolds()
     release()
-    tip.hide()
     setActive(words.length === 0 ? null : ([...rows.values()].find((row) => !row.el.hidden) ?? null))
     edges()
     publish()
@@ -385,7 +377,6 @@ export const mountFrameList = (
       changed(mode) {
         if (mode === "closed") {
           release()
-          tip.hide()
           state.setPeek(null)
         }
         publish()
@@ -403,26 +394,12 @@ export const mountFrameList = (
   })
   tree.addEventListener("pointerover", (event) => {
     const target = event.target
-    const line = target instanceof Element ? lines.get(target.closest("button") ?? tree) : undefined
+    const row = target instanceof Element ? target.closest<HTMLElement>("[data-id]") : null
     if (active !== null && words.length === 0) setActive(null)
-    state.setPeek(line?.el.dataset["id"] ?? null)
-    if (line === undefined) return tip.aim(null, 0, () => null)
-    if (target instanceof Node && line.flag.contains(target)) return tip.aim(line.flag, flagWaitMs, () => line.shown?.lines ?? null)
-    tip.aim(line.el, nameWaitMs, () => (line.name.scrollWidth > line.name.clientWidth ? [line.full] : null))
+    state.setPeek(row?.dataset["id"] ?? null)
   })
-  tree.addEventListener("pointerleave", () => {
-    state.setPeek(null)
-    tip.hide()
-  })
-  tree.addEventListener("pointerdown", tip.hide)
-  tree.addEventListener(
-    "scroll",
-    () => {
-      edges()
-      tip.hide()
-    },
-    { passive: true }
-  )
+  tree.addEventListener("pointerleave", () => state.setPeek(null))
+  tree.addEventListener("scroll", edges, { passive: true })
   panel.addEventListener("pointerleave", release)
 
   input.addEventListener("input", filter)

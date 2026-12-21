@@ -1,5 +1,6 @@
 import type { App } from "../api.ts"
 import { actionOf, button, el } from "./dom.ts"
+import { setHintSide } from "./hint.ts"
 import { icons } from "./icons.ts"
 import { anyControllable, commonMotion, makeMotionSwitch } from "./motion.ts"
 import type { UiState } from "./state.ts"
@@ -14,17 +15,18 @@ export const mountBulk = (ui: HTMLElement, app: App, state: UiState, actions: Bu
   const bar = el("div", "fb-float fb-bulk fb-panel")
   bar.setAttribute("role", "toolbar")
   bar.setAttribute("aria-label", "Selection")
+  setHintSide(bar, "below")
   const count = el("b", "")
   const motion = makeMotionSwitch((mode) => app.setMotion(actions.selected(), mode))
   bar.append(
     count,
     motion.el,
     el("i", "fb-sep"),
-    button("fb-ib", icons.reload, "Reload selected (R)", "reload"),
-    button("fb-ib", icons.fit, "Zoom to selection (Shift+2)", "fit"),
-    button("fb-ib", icons.full, "Full screen, step through selection (F)", "full"),
+    button("fb-ib", icons.reload, { label: "Reload", keys: ["R"] }, "reload"),
+    button("fb-ib", icons.fit, { label: "Zoom to selection", keys: ["Shift", "2"] }, "fit"),
+    button("fb-ib", icons.full, { label: "Step through in full screen", keys: ["F"] }, "full"),
     el("i", "fb-sep"),
-    button("fb-ib", icons.x, "Clear selection (Esc)", "clear")
+    button("fb-ib", icons.x, { label: "Clear selection", keys: ["Esc"] }, "clear")
   )
   ui.append(bar)
 
@@ -36,7 +38,7 @@ export const mountBulk = (ui: HTMLElement, app: App, state: UiState, actions: Bu
     if (!on) return
     count.textContent = `${ids.length} selected`
     const views = ids.flatMap((id) => app.frame(id) ?? [])
-    motion.show({ mode: commonMotion(views), usable: anyControllable(views) })
+    motion.show({ mode: commonMotion(views), usable: anyControllable(views), keyed: true })
   }
 
   bar.addEventListener("click", (event) => {

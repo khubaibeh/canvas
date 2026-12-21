@@ -1,14 +1,18 @@
 import type { FrameView, Motion } from "../api.ts"
 import { el } from "./dom.ts"
+import { nameControl, type NameHint, setHint } from "./hint.ts"
 import { icons } from "./icons.ts"
 
 const modes: ReadonlyArray<Motion> = ["auto", "play", "pause"]
-const tips: { readonly [K in Motion]: string } = { auto: "Play while on screen", play: "Always play", pause: "Pause" }
+const names: { readonly [K in Motion]: string } = { auto: "Play while on screen", play: "Always play", pause: "Pause" }
+const blocked: NameHint = { label: "Can't control motion", more: "Works only for pages on this site" }
 const faces: { readonly [K in Motion]: string } = { auto: "Auto", play: icons.play, pause: icons.pause }
+
+export const nextMotion = (mode: Motion | null): Motion => (mode === "pause" ? "play" : "pause")
 
 export interface MotionSwitch {
   readonly el: HTMLElement
-  show(state: { readonly mode: Motion | null; readonly usable: boolean }): void
+  show(state: { readonly mode: Motion | null; readonly usable: boolean; readonly keyed: boolean }): void
 }
 
 export const makeMotionSwitch = (pick: (mode: Motion) => void): MotionSwitch => {
@@ -18,8 +22,6 @@ export const makeMotionSwitch = (pick: (mode: Motion) => void): MotionSwitch => 
   const buttons = modes.map((mode) => {
     const node = el("button", "", faces[mode])
     node.type = "button"
-    node.title = tips[mode]
-    node.setAttribute("aria-label", tips[mode])
     node.setAttribute("aria-pressed", "false")
     node.addEventListener("click", (event) => {
       event.stopPropagation()
@@ -31,11 +33,15 @@ export const makeMotionSwitch = (pick: (mode: Motion) => void): MotionSwitch => 
   return {
     el: root,
     show(state) {
+      const next = nextMotion(state.mode)
+      setHint(root, state.usable ? null : blocked)
       modes.forEach((value, index) => {
         const node = buttons[index]
         if (node === undefined) return
         node.setAttribute("aria-pressed", String(value === state.mode))
         node.disabled = !state.usable
+        nameControl(node, { label: names[value], keys: state.keyed && value === next ? ["K"] : [] })
+        if (!state.usable) setHint(node, null)
       })
     }
   }
@@ -50,5 +56,4 @@ export const commonMotion = (frames: ReadonlyArray<FrameView>): Motion | null =>
 
 export const anyControllable = (frames: ReadonlyArray<FrameView>): boolean => frames.some((frame) => frame.controllable)
 
-export const toggledMotion = (frames: ReadonlyArray<FrameView>): Motion =>
-  frames.some((frame) => frame.controllable && frame.settings.motion !== "pause") ? "pause" : "play"
+export const toggledMotion = (frames: ReadonlyArray<FrameView>): Motion => nextMotion(commonMotion(frames))

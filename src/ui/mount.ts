@@ -12,6 +12,7 @@ import { toggledMotion } from "./motion.ts"
 import { mountNotices } from "./notices.ts"
 import { type Link, loadSaved, readLink, type Runtime, store, writeLink } from "./persist.ts"
 import { type Pick, UiState } from "./state.ts"
+import { mountTips } from "./tip.ts"
 
 const narrowWidth = 760
 const listWidth = 240
@@ -114,6 +115,7 @@ export const mountUi = (host: HTMLElement, app: App): (() => void) => {
     }
   }, signal)
   attachInput(app, state, chrome, { interact, focusSection }, signal)
+  mountTips(ui, signal)
 
   const layoutPanels = (): void => {
     const left = list.mode === "pinned" && !narrow ? listWidth : 0

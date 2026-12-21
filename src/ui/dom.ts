@@ -1,3 +1,5 @@
+import { nameControl, type NameHint } from "./hint.ts"
+
 export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, html = ""): HTMLElementTagNameMap[K] => {
   const node = document.createElement(tag)
   node.className = className
@@ -5,11 +7,10 @@ export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: str
   return node
 }
 
-export const button = (className: string, html: string, label: string, action: string): HTMLButtonElement => {
+export const button = (className: string, html: string, hint: NameHint, action: string): HTMLButtonElement => {
   const node = el("button", className, html)
   node.type = "button"
-  node.title = label
-  node.setAttribute("aria-label", label)
+  nameControl(node, hint)
   node.dataset["a"] = action
   return node
 }

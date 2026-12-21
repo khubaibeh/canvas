@@ -1,5 +1,6 @@
 import type { App } from "../api.ts"
 import { button, el } from "./dom.ts"
+import { nameControl, setHintSide } from "./hint.ts"
 import { icons } from "./icons.ts"
 
 const howTo = `board({
@@ -23,8 +24,9 @@ export const mountNotices = (ui: HTMLElement, app: App): void => {
   issues.setAttribute("aria-label", "Config issues")
   issues.setAttribute("role", "alert")
   const header = el("header", "", icons.alert)
+  setHintSide(header, "below")
   const label = el("span", "")
-  const toggle = button("fb-ib", icons.caret, "Collapse", "toggle")
+  const toggle = button("fb-ib", icons.caret, { label: "Collapse" }, "toggle")
   header.append(label, toggle)
   const list = el("ul", "")
   issues.append(header, list)
@@ -33,8 +35,7 @@ export const mountNotices = (ui: HTMLElement, app: App): void => {
 
   toggle.addEventListener("click", () => {
     const closed = issues.classList.toggle("fb-closed")
-    toggle.title = closed ? "Expand" : "Collapse"
-    toggle.setAttribute("aria-label", toggle.title)
+    nameControl(toggle, { label: closed ? "Expand" : "Collapse" })
   })
 
   const paintBlank = (): void => {

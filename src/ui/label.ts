@@ -1,4 +1,5 @@
 import type { FrameView } from "../api.ts"
+import type { NameHint } from "./hint.ts"
 
 const numericSize = /^(\d+)x(auto|\d+)$/
 
@@ -17,6 +18,15 @@ export const variantLabel = (view: FrameView): string =>
 export const frameLabel = (view: FrameView): string => {
   const suffix = variantLabel(view)
   return suffix === "" ? view.title : `${view.title} · ${suffix}`
+}
+
+export const errorTitle = (view: FrameView): string => (view.failed ? "Failed to load" : "Page error")
+
+export const changedHint: NameHint = { label: "File changed", more: "Reload to see it" }
+
+export const statusHint = (view: FrameView): NameHint | null => {
+  if (view.error !== null) return { label: errorTitle(view), more: view.error }
+  return view.status === "changed" ? changedHint : null
 }
 
 export const showsSize = (view: FrameView): boolean => {
