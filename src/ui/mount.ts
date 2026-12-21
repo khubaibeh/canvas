@@ -87,7 +87,10 @@ export const mountUi = (host: HTMLElement, app: App): (() => void) => {
   mountHud(ui, app, state, { toggleTheme })
   mountInspector(ui, app, state, { selected })
   mountNotices(ui, app)
-  const full = mountFull(ui, app, state, {
+  const full = mountFull(ui, app, state, saved.full, {
+    save(prefs) {
+      store({ full: prefs })
+    },
     back(id) {
       state.select([id], "replace")
       app.focus([id], { animate: true, maxZoom: frameZoom })

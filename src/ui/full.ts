@@ -4,10 +4,12 @@ import { icons } from "./icons.ts"
 import { zoomFactor } from "./input.ts"
 import { frameLabel } from "./label.ts"
 import { makeMotionSwitch } from "./motion.ts"
+import { type Device, devices, type Dims, type FullPrefs, sideMax, sideMin, zoomMax } from "./persist.ts"
 import type { UiState } from "./state.ts"
 
 export interface FullActions {
   back(id: string): void
+  save(prefs: FullPrefs): void
 }
 
 export interface FullView {
@@ -18,22 +20,14 @@ export interface FullView {
   reload(): void
 }
 
-type Device = "custom" | "set" | "tablet" | "mobile"
-type Dims = readonly [number, number]
+type Edge = "e" | "s" | "se"
 
-const devices: ReadonlyArray<readonly [Device, string]> = [
-  ["custom", "Custom"],
-  ["set", "As set"],
-  ["tablet", "Tablet"],
-  ["mobile", "Mobile"]
-]
+const deviceLabels: { readonly [K in Device]: string } = { custom: "Custom", set: "As set", tablet: "Tablet", mobile: "Mobile" }
+const edges: ReadonlyArray<Edge> = ["e", "s", "se"]
 const deviceSize: { readonly [K in Exclude<Device, "custom" | "set">]: Dims } = { tablet: [834, 1194], mobile: [390, 844] }
 const gutterX = 48
 const gutterY = 40
 const zoomStep = 1.25
-const zoomMax = 4
-const sideMin = 50
-const sideMax = 10000
 const typeMs = 250
 const notchMin = 40
 const notchPx = 100
@@ -59,7 +53,7 @@ const sideInput = (label: string): HTMLInputElement => {
   return node
 }
 
-export const mountFull = (ui: HTMLElement, app: App, state: UiState, actions: FullActions, signal: AbortSignal): FullView => {
+export const mountFull = (ui: HTMLElement, app: App, state: UiState, prefs: FullPrefs, actions: FullActions, signal: AbortSignal): FullView => {
   const root = el("section", "fb-fs fb-panel")
   root.setAttribute("aria-label", "Full screen frame")
   root.inert = true
@@ -79,10 +73,10 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, actions: Fu
   const device = el("span", "fb-ms fb-text fb-dev")
   device.setAttribute("role", "group")
   device.setAttribute("aria-label", "Device")
-  const deviceButtons = devices.map(([value, label]) => {
+  const deviceButtons = devices.map((value) => {
     const node = el("button", "")
     node.type = "button"
-    node.textContent = label
+    node.textContent = deviceLabels[value]
     node.dataset["device"] = value
     device.append(node)
     return [value, node] as const
@@ -118,18 +112,31 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, actions: Fu
     button("fb-ib", icons.right, "Next (→)", "next")
   )
   const stage = el("div", "fb-fsb")
+  const box = el("div", "fb-fsx")
   const frame = el("div", "fb-fsf")
-  stage.append(frame)
+  const grips = edges.map((edge) => {
+    const grip = el("span", `fb-grip fb-grip-${edge}`)
+    grip.title = "Drag to resize"
+    grip.hidden = true
+    box.append(grip)
+    return [edge, grip] as const
+  })
+  box.prepend(frame)
+  stage.append(box)
   root.append(bar, stage)
   ui.append(root)
 
   let viewer: Viewer | null = null
   let current: string | null = null
-  let size: Device = "set"
-  let custom: Dims | null = null
+  let size: Device = prefs.device
+  let custom: Dims | null = prefs.custom
   let typeTimer = 0
+  let chosen: Motion | null = prefs.motion
   let mode: Motion = "auto"
-  let zoom: number | null = null
+  let zoom: number | null = prefs.zoom
+  let held: number | null = null
+
+  const remember = (): void => actions.save({ device: size, custom, zoom, motion: chosen })
 
   const dims = (): Dims => {
     if (size === "custom" && custom !== null) return custom
@@ -144,7 +151,7 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, actions: Fu
   const layout = (): void => {
     if (viewer === null) return
     const [width, height] = dims()
-    const scale = zoom ?? fitScale(width, height)
+    const scale = held ?? zoom ?? fitScale(width, height)
     frame.style.width = `${Math.round(width * scale)}px`
     frame.style.height = `${Math.round(height * scale)}px`
     viewer.resize(width, height)
@@ -155,6 +162,7 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, actions: Fu
     if (document.activeElement !== heightInput) heightInput.value = String(height)
     level.textContent = `${Math.round(scale * 100)}%`
     for (const [value, node] of deviceButtons) node.setAttribute("aria-pressed", String(value === size))
+    for (const [, grip] of grips) grip.hidden = size !== "custom"
   }
 
   const zoomTo = (next: number | null, x?: number, y?: number): void => {
@@ -170,6 +178,7 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, actions: Fu
     const u = (px - old.left) / before
     const v = (py - old.top) / before
     zoom = target <= fit ? null : target
+    remember()
     layout()
     const scale = zoom ?? fit
     const now = frame.getBoundingClientRect()
@@ -187,6 +196,7 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, actions: Fu
     if (size !== "custom") return
     const [width, height] = dims()
     custom = [sideOf(widthInput.value, width, done), sideOf(heightInput.value, height, done)]
+    remember()
     layout()
   }
 
@@ -194,6 +204,7 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, actions: Fu
     if (next === "custom") custom ??= dims()
     size = next
     zoom = null
+    remember()
     layout()
     if (next === "custom") widthInput.focus()
   }
@@ -251,9 +262,49 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, actions: Fu
   }
   wireSide(widthInput, 0)
   wireSide(heightInput, 1)
+
+  const wireGrip = (edge: Edge, grip: HTMLElement): void => {
+    grip.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || size !== "custom" || viewer === null) return
+      event.preventDefault()
+      if (sides.contains(document.activeElement)) root.focus({ preventScroll: true })
+      const [startWidth, startHeight] = dims()
+      const scale = zoom ?? fitScale(startWidth, startHeight)
+      const across = stage.scrollWidth <= stage.clientWidth ? 2 : 1
+      const down = stage.scrollHeight <= stage.clientHeight ? 2 : 1
+      const startX = event.clientX
+      const startY = event.clientY
+      const drag = new AbortController()
+      held = scale
+      grip.setPointerCapture(event.pointerId)
+      root.classList.add("fb-sizing")
+      grip.addEventListener(
+        "pointermove",
+        (move) => {
+          const width = edge === "s" ? startWidth : clampSide(Math.round(startWidth + (across * (move.clientX - startX)) / scale))
+          const height = edge === "e" ? startHeight : clampSide(Math.round(startHeight + (down * (move.clientY - startY)) / scale))
+          custom = [width, height]
+          layout()
+        },
+        { signal: drag.signal }
+      )
+      const end = (): void => {
+        drag.abort()
+        held = null
+        root.classList.remove("fb-sizing")
+        remember()
+        layout()
+      }
+      grip.addEventListener("pointerup", end, { signal: drag.signal })
+      grip.addEventListener("pointercancel", end, { signal: drag.signal })
+    }, { signal })
+  }
+  for (const [edge, grip] of grips) wireGrip(edge, grip)
   signal.addEventListener("abort", () => window.clearTimeout(typeTimer), { once: true })
 
   const setMotion = (next: Motion): void => {
+    chosen = next
+    remember()
     mode = next
     viewer?.setMotion(next)
     const view = current === null ? null : app.frame(current)
@@ -277,9 +328,9 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, actions: Fu
       viewer?.close()
       frame.replaceChildren()
       current = full.id
-      zoom = null
       viewer = app.open(full.id, frame)
-      mode = view.settings.motion
+      if (chosen !== null && view.settings.motion !== chosen) viewer.setMotion(chosen)
+      mode = chosen ?? view.settings.motion
     }
     root.classList.add("fb-on")
     root.inert = false
@@ -311,8 +362,8 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, actions: Fu
   bar.addEventListener("click", (event) => {
     const target = event.target
     const picked = target instanceof Element ? target.closest<HTMLElement>("[data-device]")?.dataset["device"] : undefined
-    const match = devices.find(([value]) => value === picked)
-    if (match !== undefined) return pickDevice(match[0])
+    const match = devices.find((value) => value === picked)
+    if (match !== undefined) return pickDevice(match)
     switch (actionOf(event)) {
       case "close":
         return close()

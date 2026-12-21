@@ -1,6 +1,20 @@
-import type { Settings, View } from "../api.ts"
+import type { Motion, Settings, View } from "../api.ts"
 
 export type Runtime = Readonly<Record<string, Partial<Settings>>>
+
+export const devices = ["custom", "set", "tablet", "mobile"] as const
+export type Device = (typeof devices)[number]
+export type Dims = readonly [number, number]
+export const sideMin = 50
+export const sideMax = 10000
+export const zoomMax = 4
+
+export interface FullPrefs {
+  readonly device: Device
+  readonly custom: Dims | null
+  readonly zoom: number | null
+  readonly motion: Motion | null
+}
 
 export interface Saved {
   readonly view: View | null
@@ -8,12 +22,14 @@ export interface Saved {
   readonly collapsed: ReadonlyArray<string>
   readonly runtime: Runtime
   readonly theme: "light" | "dark" | null
+  readonly full: FullPrefs
 }
 
 export type Link = { readonly kind: "frame" | "full"; readonly id: string }
 
 const key = (): string => `frameboard:${location.pathname}`
-const empty: Saved = { view: null, side: null, collapsed: [], runtime: {}, theme: null }
+const noFull: FullPrefs = { device: "set", custom: null, zoom: null, motion: null }
+const empty: Saved = { view: null, side: null, collapsed: [], runtime: {}, theme: null, full: noFull }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 const oneOf = <T extends string>(value: unknown, options: ReadonlyArray<T>): T | undefined => options.find((option) => option === value)
@@ -45,6 +61,19 @@ const parsePatch = (value: unknown): Partial<Settings> => {
   }
 }
 
+const isSide = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= sideMin && value <= sideMax
+
+const parseFull = (value: unknown): FullPrefs => {
+  if (!isRecord(value)) return noFull
+  const { custom, zoom } = value
+  return {
+    device: oneOf(value["device"], devices) ?? noFull.device,
+    custom: Array.isArray(custom) && custom.length === 2 && isSide(custom[0]) && isSide(custom[1]) ? [custom[0], custom[1]] : null,
+    zoom: typeof zoom === "number" && zoom > 0 && zoom <= zoomMax ? zoom : null,
+    motion: oneOf(value["motion"], ["auto", "play", "pause"] as const) ?? null
+  }
+}
+
 const parseSaved = (value: unknown): Saved => {
   if (!isRecord(value)) return empty
   const runtime: Record<string, Partial<Settings>> = {}
@@ -57,7 +86,8 @@ const parseSaved = (value: unknown): Saved => {
     side: typeof side === "boolean" ? side : null,
     collapsed: Array.isArray(collapsed) ? collapsed.filter((item): item is string => typeof item === "string") : [],
     runtime,
-    theme: oneOf(value["theme"], ["light", "dark"] as const) ?? null
+    theme: oneOf(value["theme"], ["light", "dark"] as const) ?? null,
+    full: parseFull(value["full"])
   }
 }
 
