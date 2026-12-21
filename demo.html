@@ -17,24 +17,40 @@ window.app = await board({
   live: { max: 3 },
   frames: [
     {
-      title: "Website",
+      title: "Board",
       frames: [
-        { id: "home", src: "designs/home.html", sizes: [[1440, "auto"], "mobile"] }
+        { id: "board", src: "designs/board.html", states: ["default", "list", "search", "dark"] },
+        { id: "selection", src: "designs/selection.html" },
+        { id: "issues", src: "designs/issues.html" },
+        { id: "empty", src: "designs/empty.html", title: "Empty board" }
       ]
     },
     {
-      title: "Studio app",
+      title: "Full screen",
       frames: [
-        { id: "firing", src: "designs/firing.html" },
-        { id: "schedule", src: "designs/schedule.html" },
-        { id: "settings", src: "designs/settings.html", reload: "manual" }
+        { id: "full", src: "designs/full.html", title: "Full screen", states: ["desktop", "list", "mobile", "custom"] }
       ]
     },
     {
-      title: "Member app",
+      title: "Design system",
       frames: [
-        { id: "pieces", src: "designs/pieces.html" },
-        { id: "signin", src: "designs/signin.html", states: ["default", "error"] }
+        { id: "color", src: "designs/color.html" },
+        { id: "type", src: "designs/type.html" },
+        { id: "space", src: "designs/space.html", title: "Space and shape" },
+        { id: "layout", src: "designs/layout.html" },
+        { id: "motion", src: "designs/motion.html" },
+        { id: "icons", src: "designs/icons.html" },
+        { id: "controls", src: "designs/controls.html" },
+        { id: "list", src: "designs/list.html", title: "Frame list" },
+        { id: "frames", src: "designs/frames.html" },
+        { id: "panels", src: "designs/panels.html" }
+      ]
+    },
+    {
+      title: "Getting started",
+      frames: [
+        { id: "terminal", src: "designs/terminal.html", reload: "manual" },
+        { id: "home", src: "designs/home.html", title: "canvas", sizes: [[1440, "auto"], "mobile"] }
       ]
     }
   ]
