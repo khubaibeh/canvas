@@ -71,6 +71,9 @@ body>.site>.s-tour .inside{content-visibility:auto}
 .s-foot{display:flex;align-items:center;justify-content:space-between;gap:24px;height:88px;background:var(--float);box-shadow:inset 0 1px 0 var(--line);color:var(--ink-2);font-size:15px;line-height:22px}
 .s-foot nav{display:flex;gap:32px}
 
+@container (max-width:560px){
+  .s-tour>article>.view>.frame>.inside>.board>.hr{display:none}
+}
 @container site (max-width:1180px){
   .s-hero>h1{font-size:64px;line-height:64px}
   .s-hero>h1,.s-hero>div{grid-column:span 6}
@@ -91,7 +94,6 @@ body>.site>.s-tour .inside{content-visibility:auto}
   .s-wall>.hr{visibility:hidden}
   .s-how,.s-keys{padding-block:72px}
   .s-how>ol{grid-template-columns:1fr;gap:48px;margin-top:40px}
-  .s-tour .board>.hr{display:none}
   .s-tour{display:block;padding-block:72px}
   .s-tour>article,.s-tour>article.wide{display:block;margin-top:48px}
   .s-tour>article.wide{margin-top:0}
