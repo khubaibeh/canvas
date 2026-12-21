@@ -90,14 +90,18 @@
   const times = (w, h) => `${w}\u202f×\u202f${h}`
   const cls = (...names) => names.filter(Boolean).join(" ")
 
-  const ib = (icon, title = "", more = "") => `<button class="${cls("ib", more)}" title="${title}" aria-label="${title}">${icons[icon]}</button>`
+  const hint = (label, keys = "") => (label === "" ? "" : ` aria-label="${esc(label)}" data-tip="${esc(label)}"${keys && ` data-keys="${esc(keys)}"`}`)
+  const ib = (icon, label = "", keys = "", more = "") => `<button class="${cls("ib", more)}"${hint(label, keys)}>${icons[icon]}</button>`
+  const framesButton = (open) => `<button class="${cls("ib frames-button", open && "on")}" aria-label="Frames">${icons.side}</button>`
   const sep = '<i class="sep"></i>'
-  const motion = (mode, more = "") =>
-    `<span class="${cls("ms", more)}" role="group" aria-label="Motion">${[["auto", "Auto", "Auto"], ["play", icons.play, "Play"], ["pause", icons.pause, "Pause"]]
-      .map(([key, face, title]) => `<button class="${key === mode ? "on" : ""}" title="${title}" aria-label="${title}">${face}</button>`)
+  const motion = (mode, more = "", keyed = false) =>
+    `<span class="${cls("ms", more)}" role="group" aria-label="Motion"${more === "off" ? ` data-tip="Can't control motion|Works only for pages on this site"` : ""}>${[["auto", "Auto", "Play while on screen"], ["play", icons.play, "Always play"], ["pause", icons.pause, "Pause"]]
+      .map(([key, face, label]) => `<button class="${key === mode ? "on" : ""}"${hint(label, keyed && key === (mode === "pause" ? "play" : "pause") ? "K" : "")}>${face}</button>`)
       .join("")}</span>`
-  const choice = (names, picked, more = "") => `<span class="${cls("ms text", more)}" role="group">${names.map((name) => `<button class="${name === picked ? "on" : ""}">${name}</button>`).join("")}</span>`
-  const tip = (lines, more = "", style = "") => `<div class="${cls("tip", more)}" style="${style}">${lines.map((line, i) => (i === 0 ? `<span>${esc(line)}</span>` : `<i>${esc(line)}</i>`)).join("")}</div>`
+  const choice = (names, picked, more = "", notes = {}) =>
+    `<span class="${cls("ms text", more)}" role="group">${names.map((name) => `<button class="${name === picked ? "on" : ""}"${notes[name] === undefined ? "" : ` data-tip="${esc(notes[name])}"`}>${name}</button>`).join("")}</span>`
+  const tip = (lines, { keys = "", look = "", style = "", side = "right" } = {}) =>
+    `<div class="${cls("tip", lines.length > 1 && "tall", keys && "keyed", look)}" data-side="${side}" style="${style}">${lines.map((line, i) => (i === 0 ? `<span>${esc(line)}</span>` : `<i>${esc(line)}</i>`)).join("")}${keys && `<span class="caps">${keys.split(" ").map((key) => `<kbd>${esc(key)}</kbd>`).join("")}</span>`}</div>`
   const search = (typed = "") => `<label class="${cls("search", typed && "typing")}">${icons.search}<span class="${typed ? "caretline" : ""}">${esc(typed) || "Search frames"}</span><kbd>/</kbd></label>`
   const sizeField = (w, h, more = "") => `<span class="${cls("wh", more)}"><span class="${more ? "caretline" : ""}">${w}</span>×<span>${h}</span></span>`
   const cursor = (x, y) => `<div class="pointer" style="left:${x}px;top:${y}px">${pointer}</div>`
@@ -144,18 +148,19 @@
   }
 
   const leftBar = ({ open = false, usable = true } = {}) =>
-    `<div class="float hl">${ib("side", "Frames ([)", cls("frames-button", open && "on"))}${sep}<span class="lab">All frames</span>${motion(usable ? "auto" : null, usable ? "" : "off")}</div>`
+    `<div class="float hl">${framesButton(open)}${sep}<span class="lab">All frames</span>${motion(usable ? "auto" : null, usable ? "" : "off")}</div>`
   const rightBar = ({ live = "3/3", waiting = 0, zoom = 100, dark = false, inspector = false } = {}) =>
-    `<div class="float hr"><span class="stats"><span>Live <i>${live}</i></span>${waiting ? `<span>Waiting <i>${waiting}</i></span>` : ""}</span>${sep}${ib("minus", "Zoom out (-)")}<span class="zv">${zoom}%</span>${ib("plus", "Zoom in (+)")}${ib("fit", "Fit all (Shift+1)")}${sep}${ib(dark ? "sun" : "moon", "Theme (T)")}${ib("inspect", "Inspector (I)", inspector ? "on" : "")}</div>`
+    `<div class="float hr"><span class="stats"><span>Live <i>${live}</i></span>${waiting ? `<span>Waiting <i>${waiting}</i></span>` : ""}</span>${sep}${ib("minus", "Zoom out", "−")}<span class="zv">${zoom}%</span>${ib("plus", "Zoom in", "+")}${ib("fit", "Fit all", "Shift 1")}${sep}${ib(dark ? "sun" : "moon", dark ? "Light theme" : "Dark theme", "T")}${ib("inspect", inspector ? "Close inspector" : "Open inspector", "I", inspector ? "on" : "")}</div>`
   const selectionBar = (count, mode = "auto") =>
-    `<div class="float bulk"><b>${count} selected</b>${motion(mode)}${sep}${ib("reload", "Reload selected (R)")}${ib("fit", "Zoom to selection (Shift+2)")}${ib("full", "Full screen (F)")}${sep}${ib("x", "Clear selection (Esc)")}</div>`
+    `<div class="float bulk"><b>${count} selected</b>${motion(mode, "", true)}${sep}${ib("reload", "Reload", "R")}${ib("fit", "Zoom to selection", "Shift 2")}${ib("full", "Step through in full screen", "F")}${sep}${ib("x", "Clear selection", "Esc")}</div>`
 
   const settings = (changes = {}) =>
     Object.entries({ Render: "auto", Capture: "auto", Load: "lazy", Motion: "auto", Still: "end", Reload: "auto" }).map(([key, value]) => [key, ...(changes[key] ?? [value, "default"])])
   const pairs = (rows) =>
     `<dl>${rows.map(([term, value, from]) => `<dt>${esc(term)}</dt><dd class="${from ? "" : "wide"}">${esc(value)}</dd>${from ? `<i class="${from === "runtime" ? "set" : ""}">${from}</i>` : ""}`).join("")}</dl>`
+  const renderNotes = { Auto: "Live when it moves, tiles when it doesn't", Tiles: "Always image tiles", Live: "Always a live page", Image: "Always one image" }
   const inspector = ({ title, heading = "Frame", facts, fault = null, mode = "auto", render = "Auto", undo = false, rows = settings() }) =>
-    `<aside class="insp" aria-label="Inspector"><header><h2>${esc(title)}</h2>${ib("x", "Close inspector (I)")}</header><div class="body"><div><h3>${esc(heading)}</h3>${pairs(facts)}${fault === null ? "" : `<p class="fault">${esc(fault)}</p>`}</div><div><h3>Runtime</h3><div class="ctl"><span>Motion</span>${motion(mode)}</div><div class="ctl"><span>Render</span>${choice(["Auto", "Tiles", "Live", "Image"], render)}</div><button class="${cls("btn", !undo && "off")}">Undo runtime changes</button></div><div><h3>Settings</h3>${pairs(rows)}</div></div></aside>`
+    `<aside class="insp" aria-label="Inspector"><header><h2>${esc(title)}</h2>${ib("x", "Close inspector", "I")}</header><div class="body"><div><h3>${esc(heading)}</h3>${pairs(facts)}${fault === null ? "" : `<p class="fault">${esc(fault)}</p>`}</div><div><h3>Runtime</h3><div class="ctl"><span>Motion</span>${motion(mode, "", true)}</div><div class="ctl"><span>Render</span>${choice(Object.keys(renderNotes), render, "", renderNotes)}</div><button class="${cls("btn", !undo && "off")}">Undo runtime changes</button></div><div><h3>Settings</h3>${pairs(rows)}</div></div></aside>`
   const issues = (rows) =>
     `<section class="issues" aria-label="Config issues"><header>${icons.alert}<span>${rows.length} config issues</span>${ib("caret", "Collapse")}</header><ul>${rows.map(([path, text]) => `<li><code>${esc(path)}</code><p>${esc(text)}</p></li>`).join("")}</ul></section>`
   const blank = () =>
@@ -171,7 +176,7 @@
   const tagText = { changed: "Changed", error: "Error" }
   const strip = (title, { status = null, using = false, held = false, usable = true, width = 999, mode = "auto" } = {}) => {
     const tag = using ? '<span class="tag act">Esc to exit</span>' : status ? `<span class="tag ${status}">${tagText[status]}</span>` : ""
-    const controls = `<span class="ctrls">${motion(mode)}${sep}${ib("pointer", using ? "Stop using page (Esc)" : "Use page (Enter)", cls("mode", using && "on"))}${ib("reload", "Reload (R)", "rl")}${ib("full", "Full screen (F)")}</span>`
+    const controls = `<span class="ctrls">${motion(mode)}${sep}${ib("pointer", using ? "Stop using page" : "Use page", using ? "Esc" : "", cls("mode", using && "on"))}${ib("reload", "Reload", "", "rl")}${ib("full", "Full screen")}</span>`
     return `<div class="${cls("strip", held && "held", width < tinyUnder && "tiny")}"><span class="title">${esc(title)}</span>${tag}${usable || held ? controls : ""}</div>`
   }
   const errorNote = (text) => `<div class="err"><span>${esc(text)}</span></div>`
@@ -242,7 +247,7 @@
 
   window.canvas = {
     icons, sections, frames, byId, screens, show, sketch: () => "",
-    esc, times, cls, ib, sep, motion, choice, tip, search, sizeField, cursor, flag, row, sectionHead, groupHead, kids, list,
+    esc, times, cls, hint, ib, framesButton, sep, motion, choice, tip, search, sizeField, cursor, flag, row, sectionHead, groupHead, kids, list,
     leftBar, rightBar, selectionBar, inspector, settings, issues, blank, strip, tinyUnder, errorNote, thumb, spot, world, aim, board
   }
 })()

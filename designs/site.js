@@ -13,7 +13,7 @@
     ["Show the list of frames", "["],
     ["Zoom to 100%", "Shift", "0"],
     ["Show the inspector", "I"],
-    ["Zoom in or out", "+", "-"],
+    ["Zoom in or out", "+", "−"],
     ["Switch the theme", "T"],
     ["Use the page in place", "Enter"],
     ["Reload the selected frames", "R"],

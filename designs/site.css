@@ -1,4 +1,4 @@
-.site{container:site/inline-size;width:100%;background:var(--canvas);color:var(--ink);font:400 17px/26px var(--font);letter-spacing:-.006em}
+.site{position:relative;container:site/inline-size;width:100%;background:var(--canvas);color:var(--ink);font:400 17px/26px var(--font);letter-spacing:-.006em}
 .site>*{--m:round(max(clamp(20px,5.5556cqi,80px),(100cqi - 1280px)/2),1px);padding-inline:var(--m)}
 .s-h2{font-size:40px;line-height:44px;font-weight:600;letter-spacing:-.03em;text-wrap:balance}
 .s-h3{font-size:22px;line-height:28px;font-weight:600;letter-spacing:-.018em}

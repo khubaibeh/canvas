@@ -1,5 +1,5 @@
 (() => {
-  const { screens, board, aim, tip, cursor, settings, issues, blank, icons, ib, sep, motion, choice, sizeField, list, cls, times, thumb, byId, frames } = canvas
+  const { screens, board, aim, tip, cursor, settings, issues, blank, icons, hint, ib, framesButton, sep, motion, choice, sizeField, list, cls, times, thumb, byId, frames } = canvas
 
   const home = { zoom: 0.17, x: 48, y: 105 }
   const beside = { zoom: 0.17, x: 272, y: 105 }
@@ -14,7 +14,7 @@
       selected: ["board"],
       peek: "terminal",
       tree: { hover: "terminal" },
-      extra: tip(["File changed", "Reload to see it"], "enter", "left:248px;top:699px") + cursor(227, 726),
+      extra: tip(["File changed", "Reload to see it"], { look: "enter", style: "left:246px;top:698px" }) + cursor(227, 726),
       ...marks
     })
   screens["board:search"] = (scale) => board({ scale, view: beside, open: true, query: "list", tree: { first: "board:list" } })
@@ -67,29 +67,29 @@
     const h = Math.round(height * zoom)
     const draw = id === "home" ? (k) => canvas.opening(k, width) : screens[id]
     const paper = custom ? `<div class="thumb" style="width:${width}px;height:${height}px;transform:scale(${zoom})">${draw(scale * zoom)}</div>` : thumb(id, w, scale, draw)
-    const grips = custom ? `<span class="grip grip-e on" title="Drag to resize"></span><span class="grip grip-se" title="Drag to resize"></span>${tip([times(width, height)], "size")}` : ""
+    const grips = custom ? `<span class="grip grip-e on" data-tip="Drag to resize"></span><span class="grip grip-se" data-tip="Drag to resize"></span>${tip([times(width, height)])}` : ""
     const bar = [
-      ib("side", "Frames ([)", cls("frames-button", open && "on")),
-      `<button class="back" title="Back to board (Esc)">${icons.left}Board</button>`,
+      framesButton(open),
+      `<button class="back"${hint("Back to board", "Esc")}>${icons.left}Board</button>`,
       `<span class="name">${frame.label}</span>`,
       custom ? "" : `<span class="dims">${times(width, height)}</span>`,
       '<span class="grow"></span>',
       custom ? sizeField(width, height, "typing") : "",
-      choice(["Custom", "As set", "Tablet", "Mobile"], device),
+      choice(["Custom", "As set", "Tablet", "Mobile"], device, "", { Custom: "Set your own size", "As set": times(frame.w, frame.h), Tablet: times(834, 1194), Mobile: times(390, 844) }),
       sep,
-      ib("minus", "Zoom out (-)"),
+      ib("minus", "Zoom out", "−"),
       `<span class="zv">${Math.round(zoom * 100)}%</span>`,
-      ib("plus", "Zoom in (+)"),
-      ib("fit", "Fit (Shift+1)"),
+      ib("plus", "Zoom in", "+"),
+      ib("fit", "Fit", "Shift 1"),
       sep,
-      motion("auto"),
-      ib("restart", "Restart"),
-      ib("reload", "Reload (R)"),
+      motion("auto", "", true),
+      ib("restart", "Restart animations"),
+      ib("reload", "Reload", "R"),
       ib("external", "Open in new tab"),
       sep,
-      ib("left", "Previous (←)"),
+      ib("left", "Previous", "←"),
       `<span class="count">${at} of ${frames.length}</span>`,
-      ib("right", "Next (→)")
+      ib("right", "Next", "→")
     ].join("")
     const panel = open || scale === 1 ? list({ place: "top", dock: open ? "open enter" : "", selected: [id], ...marks }) : ""
     return `<section class="ui fs light" aria-label="Full screen frame"><div class="bar">${bar}</div><div class="stage"><div class="${cls("page", tall && "tall")}" style="width:${w}px;height:${tall ? 832 : h}px"><div class="paper">${paper}</div>${grips}</div>${tall ? '<i class="bead" style="height:178px"></i>' : ""}</div>${panel}${extra}</section>`
@@ -163,17 +163,67 @@
   }
   canvas.sketch = (id) => sketches[id]().map(shape).join("")
 
+  const tipWait = 500
+  const tipWarm = 300
+  const tipGap = 6
+  const tipEdge = 8
+  const tipBelow = ".bulk,.bar,.insp header,.issues header"
+  const tipRight = ".list,.grip"
+  const wireTips = (host) => {
+    let aimed = null
+    let note = null
+    let timer = 0
+    let leftAt = Number.NEGATIVE_INFINITY
+
+    const hide = () => {
+      clearTimeout(timer)
+      if (note === null) return
+      note.remove()
+      note = null
+      leftAt = performance.now()
+    }
+    const show = (node, look) => {
+      const side = node.closest(tipBelow) !== null ? "below" : node.closest(tipRight) !== null ? "right" : "above"
+      note = canvas.make(tip(node.dataset.tip.split("|"), { keys: node.dataset.keys, look: cls("over", look), side }))
+      host.append(note)
+      const home = host.getBoundingClientRect()
+      const own = node.getBoundingClientRect()
+      const wall = (node.closest(`${tipBelow},${tipRight},.float,.strip`) ?? node).getBoundingClientRect()
+      const { offsetWidth: width, offsetHeight: height } = note
+      const x = side === "right" ? wall.right + tipGap : own.left + (own.width - width) / 2
+      const y = side === "right" ? own.top + (own.height - height) / 2 : side === "below" ? wall.bottom + tipGap : wall.top - height - tipGap
+      note.style.left = `${Math.round(Math.max(tipEdge, Math.min(home.width - width - tipEdge, x - home.left)))}px`
+      note.style.top = `${Math.round(Math.max(tipEdge, Math.min(home.height - height - tipEdge, y - home.top)))}px`
+    }
+    host.addEventListener("pointerover", (event) => {
+      const node = event.pointerType === "touch" ? null : event.target.closest("[data-tip]")
+      if (node === aimed) return
+      aimed = node
+      hide()
+      if (node === null) return
+      if (performance.now() - leftAt < tipWarm) show(node, "")
+      else timer = setTimeout(() => show(node, "first"), tipWait)
+    })
+    host.addEventListener("pointerleave", () => {
+      aimed = null
+      hide()
+    })
+    host.addEventListener("pointerdown", () => {
+      hide()
+      leftAt = Number.NEGATIVE_INFINITY
+    }, true)
+  }
+
   canvas.wire = (root) => {
     const host = root.firstElementChild
+    wireTips(host)
     const panel = host.querySelector(":scope>.list.dock")
     const button = host.querySelector(":scope>.hl .frames-button,:scope>.bar .frames-button")
     let pinned = panel?.classList.contains("open") ?? false
     let timer = 0
-    let note = null
 
-    const clearNote = () => {
-      note?.remove()
-      note = null
+    const clearShown = () => {
+      for (const node of host.querySelectorAll(":scope>.tip.enter,:scope>.pointer")) node.remove()
     }
     const setOpen = (open) => {
       clearTimeout(timer)
@@ -182,8 +232,7 @@
       button.classList.toggle("on", open)
       if (open) return
       pinned = false
-      clearNote()
-      for (const node of host.querySelectorAll(":scope>.tip,:scope>.pointer")) node.remove()
+      clearShown()
     }
     host.addEventListener("pointermove", () => host.querySelector(":scope>.pointer")?.remove(), { once: true })
     if (panel !== null) {
@@ -203,22 +252,12 @@
         pinned = true
       })
       panel.addEventListener("pointerover", (event) => {
-        clearNote()
-        for (const node of host.querySelectorAll(":scope>.tip,:scope>.pointer")) node.remove()
+        clearShown()
         for (const node of panel.querySelectorAll(".row.hover")) node.classList.remove("hover")
         const id = event.target.closest(".row")?.dataset.frame
         for (const node of host.querySelectorAll(".world>.frame")) node.classList.toggle("peek", node.dataset.id === id)
-        const flag = event.target.closest(".flag")
-        if (flag === null) return
-        const box = flag.getBoundingClientRect()
-        const side = panel.getBoundingClientRect()
-        note = canvas.make(tip(flag.dataset.tip.split("|")))
-        host.append(note)
-        note.style.left = `${side.right + 8}px`
-        note.style.top = `${Math.round(box.top + box.height / 2 - note.offsetHeight / 2)}px`
       })
       panel.addEventListener("pointerleave", () => {
-        clearNote()
         for (const node of host.querySelectorAll(".world>.peek")) node.classList.remove("peek")
       })
       host.addEventListener("pointerdown", (event) => {

@@ -83,13 +83,13 @@
 .tracks{display:grid;gap:0}
 .track{display:grid;grid-template-columns:186px 1fr;align-items:center;height:33px}
 .track>span{color:var(--ink-2)}
-.lane{position:relative;height:100%;background:linear-gradient(90deg,var(--line) 1px,#0000 1px) 0 0/16.6667% 100%}
+.lane{position:relative;height:100%;background:linear-gradient(90deg,var(--line) 1px,#0000 1px) 0 0/14.2857% 100%}
 .lane i{position:absolute;top:11px;height:11px;border-radius:3px;background:var(--sel)}
 .lane i.wait{background:repeating-linear-gradient(90deg,var(--line-2) 0 2px,#0000 2px 5px);border-radius:0;height:1px;top:16px}
 .lane i.out{background:var(--ink-3)}
 .ticks{display:grid;grid-template-columns:186px 1fr;color:var(--ink-3);font-size:11px;line-height:16px}
 .ticks div{display:flex}
-.ticks span{width:16.6667%;font-variant-numeric:tabular-nums}
+.ticks span{width:14.2857%;font-variant-numeric:tabular-nums}
 .time{display:grid;grid-template-columns:1fr 306px;gap:24px;margin-top:28px;padding-top:24px;box-shadow:0 -1px 0 var(--line)}
 .curves{display:grid;grid-template-columns:1fr 1fr;gap:24px}
 .curves svg{display:block;width:100%;height:auto;overflow:visible;fill:none}
@@ -99,7 +99,7 @@
 .demo .loop-toggle{animation:loop-toggle 4s infinite}
 .demo .loop-kids{animation:loop-kids 4s infinite}
 .ui.demo .loop-caret svg{animation:loop-caret 4s infinite}
-.demo .loop-tip{animation:loop-tip 4s infinite}
+.demo .loop-tip{transform-origin:0 50%;animation:loop-tip 4s infinite}
 .demo .loop-hand{animation:loop-hand 4s infinite}
 .demo .loop-hover{animation:loop-hover 4s infinite}
 .demo .grip.loop::after{animation:loop-thumb 4s infinite}
@@ -117,8 +117,8 @@
 @keyframes loop-caret{0%,44%{transform:rotate(90deg)}48%,72%{transform:none}76%,100%{transform:rotate(90deg)}}
 @keyframes loop-tip{
   0%,44%{opacity:1;transform:none;animation-timing-function:ease-in}
-  46%,75%{opacity:0;transform:translateX(-4px);animation-timing-function:cubic-bezier(.16,1,.3,1)}
-  79%,100%{opacity:1;transform:none}
+  46%,75%{opacity:0;transform:translateX(-3px) scale(.97);animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+  78.5%,100%{opacity:1;transform:none}
 }
 @keyframes loop-hand{0%,43%{transform:none;animation-timing-function:ease-in-out}52%,64%{transform:translate(-64px,46px);animation-timing-function:ease-in-out}72%,100%{transform:none}}
 @keyframes loop-hover{0%,43%{background:var(--hover)}46%,70%{background:#0000}73%,100%{background:var(--hover)}}
