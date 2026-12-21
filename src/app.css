@@ -186,6 +186,8 @@
 .fb-grip-se{right:-16px;bottom:-16px;width:16px;height:16px;cursor:nwse-resize}
 .fb-grip-se::after{width:8px;height:8px;border-radius:2px}
 .fb-sizing .fb-fsf{pointer-events:none}
+.fb-gripdim{position:absolute;left:0;top:0;z-index:2;padding:3px 7px;border-radius:6px;background:var(--fb-ink);color:var(--fb-canvas);font-size:11px;line-height:16px;font-weight:500;white-space:nowrap;font-variant-numeric:tabular-nums;pointer-events:none}
+.fb-gripdim[hidden]{display:none}
 
 @media (max-width:720px){
   .fb-stats,.fb-fsm,.fb-fsbar .fb-dev,.fb-fsbar .fb-wh{display:none}

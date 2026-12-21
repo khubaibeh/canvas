@@ -121,9 +121,11 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, prefs: Full
     box.append(grip)
     return [edge, grip] as const
   })
+  const tip = el("span", "fb-gripdim")
+  tip.hidden = true
   box.prepend(frame)
   stage.append(box)
-  root.append(bar, stage)
+  root.append(bar, stage, tip)
   ui.append(root)
 
   let viewer: Viewer | null = null
@@ -263,6 +265,20 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, prefs: Full
   wireSide(widthInput, 0)
   wireSide(heightInput, 1)
 
+  const showTip = (x: number, y: number): void => {
+    const [width, height] = dims()
+    tip.textContent = `${width}\u202f×\u202f${height}`
+    tip.hidden = false
+    const area = root.getBoundingClientRect()
+    const right = x - area.left + 16
+    const below = y - area.top + 18
+    const left = right + tip.offsetWidth > area.width - 8 ? x - area.left - 12 - tip.offsetWidth : right
+    const top = below + tip.offsetHeight > area.height - 8 ? y - area.top - 12 - tip.offsetHeight : below
+    const keptLeft = Math.max(8, Math.min(left, area.width - 8 - tip.offsetWidth))
+    const keptTop = Math.max(8, Math.min(top, area.height - 8 - tip.offsetHeight))
+    tip.style.transform = `translate(${Math.round(keptLeft)}px, ${Math.round(keptTop)}px)`
+  }
+
   const wireGrip = (edge: Edge, grip: HTMLElement): void => {
     grip.addEventListener("pointerdown", (event) => {
       if (event.button !== 0 || size !== "custom" || viewer === null) return
@@ -278,6 +294,7 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, prefs: Full
       held = scale
       grip.setPointerCapture(event.pointerId)
       root.classList.add("fb-sizing")
+      showTip(startX, startY)
       grip.addEventListener(
         "pointermove",
         (move) => {
@@ -285,12 +302,14 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, prefs: Full
           const height = edge === "e" ? startHeight : clampSide(Math.round(startHeight + (down * (move.clientY - startY)) / scale))
           custom = [width, height]
           layout()
+          showTip(move.clientX, move.clientY)
         },
         { signal: drag.signal }
       )
       const end = (): void => {
         drag.abort()
         held = null
+        tip.hidden = true
         root.classList.remove("fb-sizing")
         remember()
         layout()
