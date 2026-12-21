@@ -17,26 +17,24 @@ window.app = await board({
   live: { max: 3 },
   frames: [
     {
-      title: "Marketing",
+      title: "Website",
       frames: [
-        { id: "home", src: "designs/home.html", sizes: [[1440, "auto"], "mobile"] },
-        { id: "pricing", src: "designs/pricing.html" },
-        { id: "launch", src: "designs/launch.html" },
-        { id: "docs", src: "designs/docs.html" }
+        { id: "home", src: "designs/home.html", sizes: [[1440, "auto"], "mobile"] }
       ]
     },
     {
-      title: "App",
+      title: "Studio app",
       frames: [
-        { id: "dashboard", src: "designs/dashboard.html" },
-        { id: "settings", src: "designs/settings.html", reload: "manual" },
-        { id: "menu", src: "designs/menu.html" }
+        { id: "firing", src: "designs/firing.html" },
+        { id: "schedule", src: "designs/schedule.html" },
+        { id: "settings", src: "designs/settings.html", reload: "manual" }
       ]
     },
     {
-      title: "Auth",
+      title: "Member app",
       frames: [
-        { id: "signup", src: "designs/signup.html", states: ["default", "error"] }
+        { id: "pieces", src: "designs/pieces.html" },
+        { id: "signin", src: "designs/signin.html", states: ["default", "error"] }
       ]
     }
   ]

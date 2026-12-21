@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="frame" content="width=390, height=844">
+<title>Your pieces</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=Young+Serif&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="kilnroom.css">
+<style>
+body{padding-bottom:96px}
+.status{display:flex;justify-content:space-between;align-items:center;height:46px;padding:0 26px 0 30px;font-size:15px;font-weight:600}
+.status svg{height:12px;width:auto;fill:var(--ink)}
+.head{display:flex;align-items:center;justify-content:space-between;padding:6px 20px 0}
+.head h1{font-family:var(--serif);font-weight:400;font-size:31px;letter-spacing:-.01em}
+.head p{font-size:14px;color:var(--ink-3)}
+
+.ready{margin:18px 16px 0;padding:16px;border-radius:16px;background:var(--celadon-wash);border:1px solid #C9DBC7}
+.ready .pots{display:flex;align-items:flex-end;gap:6px;margin-bottom:12px}
+.ready .pot{height:30px;width:auto}
+.ready .pot.short{height:20px}
+.ready h2{font-size:17px;font-weight:600;letter-spacing:-.005em}
+.ready p{margin-top:2px;font-size:14.5px;color:#3D5A44}
+.ready .btn{margin-top:14px;width:100%;background:#fff;border-color:#B7CDB5}
+
+.block{margin-top:26px;padding:0 20px}
+.block>h2{font-size:14px;font-weight:600;color:var(--ink-3);margin-bottom:8px}
+.kiln-now{padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:var(--paper)}
+.kiln-now header{display:flex;align-items:center;justify-content:space-between}
+.kiln-now b{font-size:16px;font-weight:600}
+.kiln-now .temp{margin-top:10px;font-size:34px;font-weight:600;letter-spacing:-.03em;line-height:1}
+.kiln-now .temp small{font-size:16px;font-weight:500;color:var(--ink-3);letter-spacing:0;margin-left:2px}
+.heat{position:relative;height:6px;margin:12px 0 8px;border-radius:3px;background:var(--line)}
+.heat i{position:absolute;inset:0 auto 0 0;border-radius:3px;background:linear-gradient(90deg,#8A857C 0 40%,#7A2214 48%,#B8391B 66%,#DC6424 85%,#EE9B2F)}
+.kiln-now .scale{display:flex;justify-content:space-between;font-size:12.5px;color:var(--ink-3)}
+.kiln-now .mine{display:flex;align-items:center;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:14px;color:var(--ink-2)}
+.kiln-now .mine .pot{height:24px;width:auto}
+
+.list li{display:grid;grid-template-columns:44px 1fr auto;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.list .pot{height:36px;width:auto;justify-self:center}
+.list .pot.short{height:22px}
+.list b{display:block;font-size:15.5px;font-weight:600}
+.list small{display:block;font-size:13.5px;color:var(--ink-2)}
+.steps{display:flex;gap:3px;margin-top:7px}
+.steps i{width:22px;height:4px;border-radius:2px;background:var(--line-strong)}
+.steps i.done{background:var(--ink)}
+.steps i.next{background:var(--cobalt)}
+.list .act{font-size:14px;font-weight:600;color:var(--cobalt);text-decoration:none}
+
+.tabbar{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);padding:8px 8px 26px;border-top:1px solid var(--line);background:rgba(250,251,248,.97);backdrop-filter:blur(12px)}
+.tabbar a{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11.5px;font-weight:500;color:var(--ink-3);text-decoration:none}
+.tabbar a[aria-current]{color:var(--ink);font-weight:600}
+.tabbar svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+</style>
+</head>
+<body>
+<div class="status" aria-hidden="true"><span>14:32</span><svg viewBox="0 0 64 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/><rect x="36" y=".5" width="23" height="11" rx="3" fill="none" stroke="#2A201B" stroke-width="1.2" opacity=".5"/><rect x="38" y="2.5" width="15" height="7" rx="1.5"/><rect x="60.5" y="4" width="1.8" height="4" rx=".9" opacity=".5"/></svg></div>
+<header class="head"><div><h1>Your pieces</h1><p>Eastside Clay Co-op</p></div><span class="avatar">IV</span></header>
+
+<section class="ready">
+  <div class="pots"><span data-pot="mug celadon"></span><span data-pot="bowl tenmoku short"></span><span data-pot="cup cobalt"></span></div>
+  <h2>3 pieces are ready to collect</h2>
+  <p>They're on pickup shelf B, next to the sinks.</p>
+  <button class="btn btn-quiet" type="button">I've collected them</button>
+</section>
+
+<section class="block">
+  <h2>In the kiln now</h2>
+  <div class="kiln-now">
+    <header><b>Kiln 2, glaze</b><span class="live">Firing</span></header>
+    <p class="temp"><span data-live="temp">1,157</span><small>°C</small></p>
+    <div class="heat"><i style="width:94.7%"></i></div>
+    <div class="scale"><span>Started 06:40</span><span>Δ6 at <span data-live="peak">15:36</span></span></div>
+    <div class="mine"><span data-pot="mug celadon"></span><span data-pot="jug celadon"></span>Your 2 pieces. Out Friday after 09:00.</div>
+  </div>
+</section>
+
+<section class="block">
+  <h2>Coming up</h2>
+  <ul class="list">
+    <li><span data-pot="jug tenmoku"></span><div><b>Tall jug</b><small>Glaze firing, Kiln 3, Friday</small><span class="steps" aria-label="Step 3 of 4"><i class="done"></i><i class="done"></i><i class="next"></i><i></i></span></div></li>
+    <li><span data-pot="bowl shino short"></span><div><b>Serving bowl</b><small>Glaze firing, Kiln 3, Friday</small><span class="steps" aria-label="Step 3 of 4"><i class="done"></i><i class="done"></i><i class="next"></i><i></i></span></div></li>
+    <li><span data-pot="bottle celadon"></span><div><b>Bud vase</b><small>Needs a Δ6 glaze firing</small><span class="steps" aria-label="Step 3 of 4"><i class="done"></i><i class="done"></i><i></i><i></i></span></div><a class="act" href="#">Book</a></li>
+    <li><span data-pot="bowl raw short"></span><div><b>Two small bowls</b><small>Drying. Book a bisque when they're bone dry.</small><span class="steps" aria-label="Step 1 of 4"><i></i><i></i><i></i><i></i></span></div></li>
+  </ul>
+</section>
+
+<nav class="tabbar" aria-label="App">
+  <a href="#" aria-current="page"><svg viewBox="0 0 24 24"><path d="M9.5 4h5M10 4c0 3.2-5 4.5-5 10a7 7 0 0 0 14 0c0-5.5-5-6.8-5-10"/></svg>Pieces</a>
+  <a href="#"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Schedule</a>
+  <a href="#"><svg viewBox="0 0 24 24"><path d="M10 13.5V5a2 2 0 1 1 4 0v8.5a4 4 0 1 1-4 0z"/><path d="M12 9v7"/></svg>Kilns</a>
+  <a href="#"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.4"/><path d="M5 20c.8-3.6 3.6-5.6 7-5.6s6.2 2 7 5.6"/></svg>Profile</a>
+</nav>
+<script src="kilnroom.js"></script>
+</body>
+</html>

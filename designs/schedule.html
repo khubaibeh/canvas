@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="frame" content="width=1440, height=960">
+<title>Schedule</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&family=Young+Serif&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="kilnroom.css">
+<style>
+.app{grid-template-columns:236px 1fr 404px}
+.week{display:flex;align-items:center;gap:6px}
+.icon-btn{display:grid;place-items:center;width:36px;height:36px;border:1px solid var(--line-strong);border-radius:var(--r-control);background:transparent;cursor:pointer}
+.icon-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+.cal{display:grid;grid-template-columns:138px repeat(7,minmax(0,1fr));border-top:1px solid var(--ink)}
+.cal .day{padding:10px 8px 10px;font-size:13.5px;color:var(--ink-3);border-left:1px solid var(--line)}
+.cal .day b{display:block;font-size:18px;font-weight:600;color:var(--ink);letter-spacing:-.01em}
+.cal .day.today{background:var(--cobalt-wash);color:var(--cobalt)}
+.cal .day.today b{color:var(--cobalt)}
+.kiln-row{display:contents}
+.kiln-name{padding:16px 16px 0 0;border-top:1px solid var(--line)}
+.kiln-name b{display:block;font-weight:600;font-size:15px}
+.kiln-name span{font-size:13px;color:var(--ink-3)}
+.lane{grid-column:2 / -1;position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));height:150px;border-top:1px solid var(--line);background:linear-gradient(90deg,transparent calc(300%/7),var(--cobalt-wash) 0 calc(400%/7),transparent 0),repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px calc(100%/7))}
+.firing{position:relative;margin:12px 5px;padding:11px 12px;border-radius:10px;border:1px solid transparent;display:flex;flex-direction:column;gap:6px;min-width:0;font-size:13px;text-decoration:none}
+.firing b{font-size:14px;font-weight:600}
+.firing .status{color:var(--ink-2)}
+.firing.bisque{background:#F3E8DB;border-color:#E3CFB8}
+.firing.glaze{background:#E8F0E6;border-color:#CADBC8}
+.firing.reduction{background:var(--tenmoku);color:#F3E6DA}
+.firing.reduction .status{color:#CDB9A9}
+.firing.done{background:var(--paper);border-color:var(--line);color:var(--ink-3)}
+.firing.done .status{color:var(--ink-3)}
+.firing.selected{outline:2px solid var(--cobalt);outline-offset:2px}
+.fill{height:5px;border-radius:3px;background:rgba(42,32,27,.12);overflow:hidden;margin-top:auto}
+.reduction .fill{background:rgba(255,255,255,.18)}
+.fill i{display:block;height:100%;border-radius:3px;background:var(--ink)}
+.reduction .fill i{background:#F3E6DA}
+.add{display:flex;align-items:center;justify-content:center;margin:12px 5px;border:1.5px dashed var(--line-strong);border-radius:10px;font-size:13.5px;color:var(--ink-3)}
+
+.mine{margin-top:34px}
+.mine h2{font-size:15px;font-weight:600;margin-bottom:10px}
+.mine li{display:grid;grid-template-columns:150px 1fr 190px;align-items:center;gap:16px;padding:11px 0;border-top:1px solid var(--line);font-size:14.5px}
+.mine li:last-child{border-bottom:1px solid var(--line)}
+.mine .pots{display:flex;align-items:flex-end;gap:6px}
+.mine .pots .pot{height:26px;width:auto}
+.mine .pots .pot.short{height:17px}
+.mine .pots .pot.flat{height:9px}
+.mine .what{color:var(--ink-2)}
+.mine .state{text-align:right;font-weight:600}
+.mine .state.ok{color:var(--celadon-deep)}
+.sheet{display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--paper)}
+.sheet-body{padding:28px 28px 20px;flex:1}
+.sheet h2{font-family:var(--serif);font-weight:400;font-size:28px;line-height:1.1;margin-top:10px}
+.sheet .when{margin-top:8px;color:var(--ink-2);font-size:14.5px}
+.sheet h3{font-size:14.5px;font-weight:600;margin:26px 0 10px;display:flex;justify-content:space-between}
+.sheet h3 span{font-weight:400;color:var(--ink-3)}
+.slots{display:grid;gap:7px;padding:14px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.slots div{display:grid;grid-template-columns:62px repeat(13,1fr);gap:4px;align-items:center;font-size:12.5px;color:var(--ink-3)}
+.slots i{height:14px;border-radius:3px;background:#D8CFBF}
+.slots i.free{background:transparent;border:1.5px dashed var(--line-strong)}
+.slots i.yours{background:var(--cobalt)}
+.slots-key{display:flex;gap:16px;margin-top:10px;font-size:13px;color:var(--ink-2)}
+.slots-key span{display:inline-flex;align-items:center;gap:6px}
+.slots-key i{width:12px;height:10px;border-radius:2px;background:#D8CFBF}
+.slots-key i.free{background:transparent;border:1.5px dashed var(--line-strong)}
+.slots-key i.yours{background:var(--cobalt)}
+.pick li{display:grid;grid-template-columns:22px 40px 1fr;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
+.pick input{width:18px;height:18px;margin:0;accent-color:var(--cobalt)}
+.pick .pot{height:34px;width:auto;justify-self:center}
+.pick b{display:block;font-weight:600;font-size:14.5px}
+.pick small{font-size:13px;color:var(--ink-2)}
+.pick li.blocked{opacity:1}
+.pick li.blocked .pot,.pick li.blocked b{opacity:.45}
+.pick li.blocked small{display:block;color:var(--ink-2)}
+.pick li.blocked small a{color:var(--cobalt);font-weight:600}
+.sheet-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 28px;border-top:1px solid var(--line);background:#fff}
+.sheet-foot p{font-size:13.5px;color:var(--ink-2)}
+.sheet-foot p b{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="rail">
+    <a class="wordmark" href="#"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M3 24V12a10 10 0 0 1 20 0v12z" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="13" cy="15" r="3" fill="#DC6424"/></svg>Kilnroom</a>
+    <div class="studio"><b>Eastside Clay Co-op</b><span>3 kilns, 62 members</span></div>
+    <nav class="nav" aria-label="Studio">
+      <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13.5V5a2 2 0 1 1 4 0v8.5a4 4 0 1 1-4 0z"/><path d="M12 9v7"/></svg>Firings<span class="count">2</span></a>
+      <a href="#" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Schedule</a>
+      <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 4h5M10 4c0 3.2-5 4.5-5 10a7 7 0 0 0 14 0c0-5.5-5-6.8-5-10"/></svg>Pieces</a>
+      <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.3 3-5.2 6-5.2s5.4 1.9 6 5.2M15.5 4.9a3.2 3.2 0 0 1 0 6.2M17.5 14.9c1.9.6 3.1 2.4 3.5 5.1"/></svg>Members<span class="count">62</span></a>
+      <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20.5V11a7 7 0 0 1 14 0v9.5zM3.5 20.5h17"/><circle cx="12" cy="13.5" r="1.6"/></svg>Kilns<span class="count">3</span></a>
+      <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Settings</a>
+    </nav>
+    <div class="me"><span class="avatar">MO</span><div>Maya Okafor<small>Studio manager</small></div></div>
+  </aside>
+  <main class="main">
+    <div class="page-head">
+      <div><h1>Schedule</h1><p>Week of 8 March. Pick a firing that's open for booking.</p></div>
+      <div class="actions">
+        <div class="week"><button class="icon-btn" type="button" aria-label="Previous week"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button><button class="btn btn-quiet btn-small" type="button">This week</button><button class="icon-btn" type="button" aria-label="Next week"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button></div>
+        <a class="btn btn-primary btn-small" href="#">New firing</a>
+      </div>
+    </div>
+
+    <div class="cal">
+      <div></div>
+      <div class="day">Mon<b>8</b></div><div class="day">Tue<b>9</b></div><div class="day">Wed<b>10</b></div><div class="day today">Today<b>Thu 11</b></div><div class="day">Fri<b>12</b></div><div class="day">Sat<b>13</b></div><div class="day">Sun<b>14</b></div>
+
+      <div class="kiln-row">
+        <div class="kiln-name"><b>Kiln 1</b><span>Electric, up to Δ10</span></div>
+        <div class="lane">
+          <a class="firing bisque done" href="#" style="grid-column:1 / span 2"><b>Bisque Δ04</b><span class="status">Collected</span></a>
+          <a class="firing bisque" href="#" style="grid-column:3 / span 2"><b>Bisque Δ04</b><span class="status">Cooling, out Friday</span></a>
+          <a class="firing glaze" href="#" style="grid-column:6 / span 2"><b>Glaze Δ6</b><span class="status">31 of 50 slots booked</span><span class="fill"><i style="width:62%"></i></span></a>
+        </div>
+      </div>
+      <div class="kiln-row">
+        <div class="kiln-name"><b>Kiln 2</b><span>Electric, up to Δ10</span></div>
+        <div class="lane">
+          <a class="firing glaze done" href="#" style="grid-column:1 / span 2"><b>Glaze Δ6</b><span class="status">Collected</span></a>
+          <a class="firing glaze" href="#" style="grid-column:4 / span 2"><b>Glaze Δ6</b><span class="live">Firing now</span><span class="status"><span data-live="temp">1,157</span> °C, out Friday</span></a>
+          <span class="add" style="grid-column:6 / span 2">Add a firing</span>
+        </div>
+      </div>
+      <div class="kiln-row">
+        <div class="kiln-name"><b>Kiln 3</b><span>Gas, reduction</span></div>
+        <div class="lane">
+          <a class="firing reduction done" href="#" style="grid-column:2 / span 2"><b>Glaze Δ10</b><span class="status">Ready to collect</span></a>
+          <a class="firing reduction selected" href="#" style="grid-column:5 / span 2" aria-current="true"><b>Glaze Δ10</b><span class="status">41 of 50 slots booked</span><span class="fill"><i style="width:82%"></i></span></a>
+        </div>
+      </div>
+    </div>
+
+    <section class="mine">
+      <h2>Your pieces this week</h2>
+      <ol>
+        <li><span class="pots"><span data-pot="bowl raw short"></span><span data-pot="cup raw"></span></span><span class="what">Kiln 1, bisque on Wednesday</span><span class="state">Out Friday</span></li>
+        <li><span class="pots"><span data-pot="mug celadon"></span><span data-pot="mug celadon"></span><span data-pot="jug celadon"></span></span><span class="what">Kiln 2, glaze on Thursday</span><span class="state"><span class="live">In the kiln now</span></span></li>
+        <li><span class="pots"><span data-pot="plate tenmoku flat"></span></span><span class="what">Kiln 3, glaze on Tuesday</span><span class="state ok">Ready on pickup shelf B</span></li>
+      </ol>
+    </section>
+  </main>
+
+  <aside class="sheet" aria-label="Book space">
+    <div class="sheet-body">
+      <span class="cone cone-reduction">Δ10 reduction</span>
+      <h2>Kiln 3, Friday</h2>
+      <p class="when">Loading Friday at 08:00. Booking closes Thursday at 18:00.</p>
+
+      <h3>Space left <span>9 of 50 slots free</span></h3>
+      <div class="slots" aria-label="Slots on each shelf">
+        <div>Shelf 1<i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div>Shelf 2<i></i><i></i><i></i><i class="yours"></i><i class="yours"></i><i></i><i></i><i></i><i></i><i></i><i class="free"></i><i class="free"></i><i class="free"></i></div>
+        <div>Shelf 3<i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="yours"></i><i class="free"></i><i class="free"></i></div>
+        <div>Shelf 4<i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="free"></i><i class="free"></i><i class="free"></i><i class="free"></i></div>
+      </div>
+      <div class="slots-key"><span><i></i>Booked</span><span><i class="yours"></i>Your picks</span><span><i class="free"></i>Free</span></div>
+
+      <h3>Your pieces ready for glaze <span>4 bisqued</span></h3>
+      <ul class="pick">
+        <li><input type="checkbox" checked aria-label="Tall jug"><span data-pot="jug tenmoku"></span><div><b>Tall jug</b><small>Tenmoku, bisqued Tuesday</small></div></li>
+        <li><input type="checkbox" checked aria-label="Serving bowl"><span data-pot="bowl shino"></span><div><b>Serving bowl</b><small>Shino, bisqued Tuesday</small></div></li>
+        <li><input type="checkbox" checked aria-label="Lidded jar"><span data-pot="jar ash"></span><div><b>Lidded jar</b><small>Wood ash, bisqued Monday</small></div></li>
+        <li class="blocked"><input type="checkbox" disabled aria-label="Bud vase"><span data-pot="bottle celadon"></span><div><b>Bud vase</b><small>Your celadon fires at Δ6. Book it on <a href="#">Saturday in Kiln 1</a>.</small></div></li>
+      </ul>
+    </div>
+    <div class="sheet-foot">
+      <p><b>3 slots</b> of your 4 in this firing</p>
+      <button class="btn btn-primary" type="button">Book 3 slots</button>
+    </div>
+  </aside>
+</div>
+<script src="kilnroom.js"></script>
+</body>
+</html>
