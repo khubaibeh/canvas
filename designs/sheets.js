@@ -7,8 +7,8 @@
   const cap = (title, note) => `<div class="cap"><h2>${title}</h2><p class="note">${note}</p></div>`
 
   const hex = { light: {}, dark: {} }
-  hex.light = { canvas: "#efefef", frame: "#e2e2e2", float: "#ffffff", field: "4% black", ink: "#1a1a1a", "ink-2": "#5c5c5c", "ink-3": "#8c8c8c", hover: "4% black", on: "8% black", line: "9% black", "sel-fill": "8% blue", sel: "#0d6efd", changed: "#b47b14", error: "#cf3f37" }
-  hex.dark = { canvas: "#1c1c1c", frame: "#262626", float: "#262626", field: "5% white", ink: "#ececec", "ink-2": "#a1a1a1", "ink-3": "#6e6e6e", hover: "6% white", on: "11% white", line: "8% white", "sel-fill": "12% blue", sel: "#3d8bff", changed: "#d9a13d", error: "#e8625b" }
+  hex.light = { canvas: "#efefef", frame: "#e2e2e2", float: "#ffffff", field: "4% black", ink: "#1a1a1a", "ink-2": "#5c5c5c", "ink-3": "#6b6b6b", hover: "4% black", on: "8% black", line: "9% black", "sel-fill": "8% blue", sel: "#0d6efd", changed: "#b47b14", error: "#cf3f37" }
+  hex.dark = { canvas: "#1c1c1c", frame: "#262626", float: "#262626", field: "5% white", ink: "#ececec", "ink-2": "#a1a1a1", "ink-3": "#8f8f8f", hover: "6% white", on: "11% white", line: "8% white", "sel-fill": "12% blue", sel: "#3d8bff", changed: "#d9a13d", error: "#e8625b" }
   const level = (color) => {
     const [r, g, b] = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
