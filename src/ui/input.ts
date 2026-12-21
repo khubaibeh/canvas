@@ -17,6 +17,8 @@ type Drag =
 const dragSlop = 4
 const blocked = "button, a, input, textarea, select, label, .fb-panel"
 
+export const zoomStep = Math.SQRT2
+
 export const zoomFactor = (dy: number): number => Math.pow(2, -dy / (Math.abs(dy) >= 50 ? 400 : 100))
 
 const pickOf = (event: MouseEvent): Pick => (event.shiftKey || event.metaKey || event.ctrlKey ? "toggle" : "replace")

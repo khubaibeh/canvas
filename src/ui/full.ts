@@ -2,7 +2,7 @@ import type { App, Motion, Viewer } from "../api.ts"
 import { actionOf, button, el, watchSize } from "./dom.ts"
 import { nameControl, setCutHint, setHint, setHintSide } from "./hint.ts"
 import { icons } from "./icons.ts"
-import { zoomFactor } from "./input.ts"
+import { zoomFactor, zoomStep } from "./input.ts"
 import { frameLabel } from "./label.ts"
 import { type FrameList, mountFrameList } from "./list.ts"
 import { makeMotionSwitch, nextMotion } from "./motion.ts"
@@ -31,7 +31,6 @@ const edges: ReadonlyArray<Edge> = ["e", "se"]
 const deviceSize: { readonly [K in Exclude<Device, "custom" | "set">]: Dims } = { tablet: [834, 1194], mobile: [390, 844] }
 const gutterX = 48
 const gutterY = 40
-const zoomStep = 1.25
 const typeMs = 250
 const notchMin = 40
 const notchPx = 100
@@ -67,7 +66,7 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, prefs: Full
   const bar = el("div", "fb-fsbar")
   setHintSide(bar, "below")
   const frames = button("fb-ib", icons.side, { label: "Frames", keys: ["["] }, "frames")
-  const back = el("button", "fb-back", `${icons.left}Board`)
+  const back = el("button", "fb-back", `${icons.left}<span>Board</span>`)
   back.type = "button"
   nameControl(back, { label: "Back to board", keys: ["Esc"] })
   back.dataset["a"] = "close"

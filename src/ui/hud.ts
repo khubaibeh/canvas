@@ -2,10 +2,9 @@ import type { App } from "../api.ts"
 import { actionOf, button, el } from "./dom.ts"
 import { nameControl, setHint, setHintSide } from "./hint.ts"
 import { icons } from "./icons.ts"
+import { zoomStep } from "./input.ts"
 import { anyControllable, commonMotion, makeMotionSwitch } from "./motion.ts"
 import type { UiState } from "./state.ts"
-
-const zoomStep = 1.25
 
 export interface HudActions {
   toggleTheme(): void
@@ -49,7 +48,9 @@ export const mountHud = (ui: HTMLElement, app: App, state: UiState, actions: Hud
     theme,
     inspect
   )
-  ui.append(left, right)
+  const bars = el("div", "fb-bars")
+  bars.append(left, right)
+  ui.append(bars)
 
   const center = (): { readonly x: number; readonly y: number } => ({ x: app.host.clientWidth / 2, y: app.host.clientHeight / 2 })
 

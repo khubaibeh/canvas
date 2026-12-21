@@ -1,6 +1,6 @@
 import type { Insets, Rect, View } from "../api.ts"
 
-const minZoom = 1 / 32
+const minZoom = 1 / 64
 const maxZoom = 8
 
 const flyMs = 350

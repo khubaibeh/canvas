@@ -1,11 +1,11 @@
 import "../app.css"
-import type { App, Settings } from "../api.ts"
+import type { App, Settings, View } from "../api.ts"
 import { mountBulk } from "./bulk.ts"
 import { mountChrome } from "./chrome.ts"
 import { el, isTyping, watchSize } from "./dom.ts"
 import { mountFull } from "./full.ts"
 import { mountHud } from "./hud.ts"
-import { attachInput } from "./input.ts"
+import { attachInput, zoomStep } from "./input.ts"
 import { mountInspector } from "./inspector.ts"
 import { mountFrameList } from "./list.ts"
 import { toggledMotion } from "./motion.ts"
@@ -17,6 +17,7 @@ import { mountTips } from "./tip.ts"
 const narrowWidth = 760
 const listWidth = 240
 const inspectorWidth = 288
+const inspectorRoom = 640
 const frameZoom = 2
 const sectionZoom = 1.2
 const interactWidth = 640
@@ -87,6 +88,7 @@ export const mountUi = (host: HTMLElement, app: App): (() => void) => {
   mountBulk(ui, app, state, { selected, focus, openFull })
   const hud = mountHud(ui, app, state, { toggleTheme })
   let narrow = host.clientWidth < narrowWidth
+  let covered = host.clientWidth < inspectorRoom
   const list = mountFrameList(ui, app, state, hud.frames, {
     kind: "board",
     chosen: () => state.selection,
@@ -119,15 +121,17 @@ export const mountUi = (host: HTMLElement, app: App): (() => void) => {
 
   const layoutPanels = (): void => {
     const left = list.mode === "pinned" && !narrow ? listWidth : 0
-    const right = state.inspector ? inspectorWidth : 0
+    const right = state.inspector && !covered ? inspectorWidth : 0
     ui.style.setProperty("--fb-ir", `${right}px`)
     app.setInsets({ top: 0, right, bottom: 0, left })
   }
   watchSize(host, signal, () => {
-    const next = host.clientWidth < narrowWidth
-    if (next === narrow) return
-    narrow = next
-    if (narrow) list.close()
+    const wasNarrow = narrow
+    const wasCovered = covered
+    narrow = host.clientWidth < narrowWidth
+    covered = host.clientWidth < inspectorRoom
+    if (narrow === wasNarrow && covered === wasCovered) return
+    if (narrow && !wasNarrow) list.close()
     layoutPanels()
   })
   state.on("panels", layoutPanels)
@@ -168,16 +172,23 @@ export const mountUi = (host: HTMLElement, app: App): (() => void) => {
     runtimeTimer = window.setTimeout(() => store({ runtime: collectRuntime(app) }), 300)
   }
   let restored = false
+  let fitted: { readonly view: View; readonly size: string } | null = null
+  const boardSize = (): string => app.sections().map(({ rect }) => `${rect.width}x${rect.height}`).join()
+  const fitBoard = (): void => {
+    app.fit({ animate: false })
+    fitted = { view: app.view(), size: boardSize() }
+  }
   const restore = (): void => {
     if (restored || app.frames().length === 0) return
     restored = true
     restoreRuntime(app, saved.runtime)
     if (applyLink(readLink(), "jump")) return
     if (saved.view !== null) app.setView(saved.view)
-    else app.fit({ animate: false })
+    else fitBoard()
   }
   app.on("frames", () => {
     restore()
+    if (fitted?.view === app.view() && fitted.size !== boardSize()) fitBoard()
     saveRuntime()
   })
   let viewTimer = 0
@@ -207,8 +218,8 @@ export const mountUi = (host: HTMLElement, app: App): (() => void) => {
       else if (key === "r") full.reload()
       else if (event.shiftKey && event.code === "Digit1") full.zoom("fit")
       else if (event.shiftKey && event.code === "Digit0") full.zoom("actual")
-      else if (key === "=" || key === "+") full.zoom(Math.SQRT2)
-      else if (key === "-") full.zoom(Math.SQRT1_2)
+      else if (key === "=" || key === "+") full.zoom(zoomStep)
+      else if (key === "-") full.zoom(1 / zoomStep)
       else return
       event.preventDefault()
       return
@@ -239,8 +250,8 @@ export const mountUi = (host: HTMLElement, app: App): (() => void) => {
     else if (key === "k" && ids.length > 0) app.setMotion(ids, toggledMotion(ids.flatMap((id) => app.frame(id) ?? [])))
     else if (key === "r" && ids.length > 0) app.reload(ids)
     else if (key === "t") toggleTheme()
-    else if (key === "=" || key === "+") app.zoomAt(center().x, center().y, Math.SQRT2)
-    else if (key === "-") app.zoomAt(center().x, center().y, Math.SQRT1_2)
+    else if (key === "=" || key === "+") app.zoomAt(center().x, center().y, zoomStep)
+    else if (key === "-") app.zoomAt(center().x, center().y, 1 / zoomStep)
     else return
     event.preventDefault()
   }, { signal })
