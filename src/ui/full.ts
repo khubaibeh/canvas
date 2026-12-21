@@ -20,10 +20,10 @@ export interface FullView {
   reload(): void
 }
 
-type Edge = "e" | "s" | "se"
+type Edge = "e" | "se"
 
 const deviceLabels: { readonly [K in Device]: string } = { custom: "Custom", set: "As set", tablet: "Tablet", mobile: "Mobile" }
-const edges: ReadonlyArray<Edge> = ["e", "s", "se"]
+const edges: ReadonlyArray<Edge> = ["e", "se"]
 const deviceSize: { readonly [K in Exclude<Device, "custom" | "set">]: Dims } = { tablet: [834, 1194], mobile: [390, 844] }
 const gutterX = 48
 const gutterY = 40
@@ -281,7 +281,7 @@ export const mountFull = (ui: HTMLElement, app: App, state: UiState, prefs: Full
       grip.addEventListener(
         "pointermove",
         (move) => {
-          const width = edge === "s" ? startWidth : clampSide(Math.round(startWidth + (across * (move.clientX - startX)) / scale))
+          const width = clampSide(Math.round(startWidth + (across * (move.clientX - startX)) / scale))
           const height = edge === "e" ? startHeight : clampSide(Math.round(startHeight + (down * (move.clientY - startY)) / scale))
           custom = [width, height]
           layout()

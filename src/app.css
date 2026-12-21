@@ -183,8 +183,6 @@
 .fb-grip:hover::after,.fb-sizing .fb-grip::after{opacity:1;background:var(--fb-ink)}
 .fb-grip-e{top:0;bottom:0;right:-16px;width:16px;cursor:ew-resize}
 .fb-grip-e::after{width:4px;height:36px}
-.fb-grip-s{left:0;right:0;bottom:-16px;height:16px;cursor:ns-resize}
-.fb-grip-s::after{width:36px;height:4px}
 .fb-grip-se{right:-16px;bottom:-16px;width:16px;height:16px;cursor:nwse-resize}
 .fb-grip-se::after{width:8px;height:8px;border-radius:2px}
 .fb-sizing .fb-fsf{pointer-events:none}
