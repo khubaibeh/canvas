@@ -170,7 +170,7 @@ const describe = (error: unknown): string => (error instanceof Error ? error.mes
 export const installBrowser = (): Promise<void> =>
   new Promise((done, fail) => {
     const cli = join(dirname(createRequire(import.meta.url).resolve("playwright-core/package.json")), "cli.js")
-    const child = spawn(process.execPath, [cli, "install", "--only-shell", "chromium"], { stdio: "inherit" })
+    const child = spawn(process.execPath, ["-e", `require(${JSON.stringify(cli)})`, "canvas", "install", "--only-shell", "chromium"], { stdio: "inherit" })
     child.on("error", fail)
     child.on("exit", (code) => (code === 0 ? done() : fail(new Error(`chromium install exited with code ${code}`))))
   })
