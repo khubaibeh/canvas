@@ -2,6 +2,11 @@
   "name": "frame-board",
   "version": "0.1.0",
   "description": "Show a folder of HTML designs on one zoomable board",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/khubaibeh/frame-board.git"
+  },
   "type": "module",
   "bin": {
     "frameboard": "dist/cli/cli.js"
