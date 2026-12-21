@@ -4,8 +4,8 @@ import { installBrowser } from "./chromium.ts"
 import { servedDir } from "./designs.ts"
 import { makeRoutes } from "./routes.ts"
 
-export const frameboard = (designsDir: string): Plugin => ({
-  name: "frameboard",
+export const canvas = (designsDir: string): Plugin => ({
+  name: "canvas",
   configureServer(server) {
     const designsRoot = resolve(designsDir)
     const log = (message: string) => server.config.logger.error(message)

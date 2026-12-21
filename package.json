@@ -9,7 +9,7 @@
   },
   "type": "module",
   "bin": {
-    "frameboard": "dist/cli/cli.js"
+    "canvas": "dist/cli/cli.js"
   },
   "files": [
     "dist"

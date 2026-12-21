@@ -10,7 +10,7 @@ import { installBrowser } from "./chromium.ts"
 import { contentTypes } from "./designs.ts"
 import { makeRoutes } from "./routes.ts"
 
-const usage = `usage: frameboard [folder] [--port <number>] [--no-open]
+const usage = `usage: canvas [folder] [--port <number>] [--no-open]
 
 Shows every .html file in the folder on a board. The folder defaults to the current one.`
 
@@ -105,27 +105,27 @@ const openBrowser = (url: string) => {
 const run = async (folder: string, port: number, open: boolean): Promise<number> => {
   const found = await stat(folder).catch(() => null)
   if (found === null || !found.isDirectory()) {
-    console.error(`frameboard: ${folder} is not a folder`)
+    console.error(`canvas: ${folder} is not a folder`)
     return 1
   }
   await installBrowser().catch((error: unknown) => {
-    console.error(`frameboard: chromium install failed, so designs show as live pages only: ${describe(error)}`)
+    console.error(`canvas: chromium install failed, so designs show as live pages only: ${describe(error)}`)
   })
-  const cacheDir = join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "frameboard")
+  const cacheDir = join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "canvas")
   let bound = port
   const routes = makeRoutes({
     designsRoot: folder,
     served: null,
     cacheDir,
     origin: () => `http://127.0.0.1:${bound}`,
-    log: (message) => console.error(`frameboard: ${message}`)
+    log: (message) => console.error(`canvas: ${message}`)
   })
   const server = createServer((req, res) => {
     if (routes.handle(req, res) === "skipped") sendApp(req, res)
   })
   bound = await listen(server, port, portTries)
   const url = `http://localhost:${bound}/`
-  console.log(`frameboard is showing ${folder}\n\n  ${url}\n\nPress Ctrl+C to stop.`)
+  console.log(`canvas is showing ${folder}\n\n  ${url}\n\nPress Ctrl+C to stop.`)
   if (open) openBrowser(url)
   const stop = () => {
     routes.close()
@@ -145,7 +145,7 @@ const main = async (): Promise<number> => {
     return 0
   }
   if (command.kind === "bad") {
-    console.error(`frameboard: ${command.message}\n\n${usage}`)
+    console.error(`canvas: ${command.message}\n\n${usage}`)
     return 2
   }
   return run(command.folder, command.port, command.open)

@@ -62,7 +62,7 @@ The board takes each frame's name from the page's `<title>`, or from the file na
 
 ## Where files go
 
-- Image tiles go in `~/.cache/frameboard`. Delete the folder to clear them.
+- Image tiles go in `~/.cache/canvas`. Delete the folder to clear them.
 - Chromium goes in `~/.cache/ms-playwright`.
 
 canvas listens on `127.0.0.1` only, so other computers can't reach it.
