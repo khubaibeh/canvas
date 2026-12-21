@@ -7,13 +7,13 @@ frame-board shows a folder of HTML designs on one zoomable board. Point it at a 
 Run it in a folder of designs:
 
 ```sh
-npx frame-board
+npx @khubaibeh/frame-board
 ```
 
 Or name the folder:
 
 ```sh
-npx frame-board ./designs
+npx @khubaibeh/frame-board ./designs
 ```
 
 The board opens in your browser. Edit a design and the board shows the change.

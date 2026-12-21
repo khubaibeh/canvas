@@ -1,5 +1,5 @@
 {
-  "name": "frame-board",
+  "name": "@khubaibeh/frame-board",
   "version": "0.1.0",
   "description": "Show a folder of HTML designs on one zoomable board",
   "license": "MIT",
@@ -31,5 +31,8 @@
     "@types/node": "^26.6.11",
     "tsrs": "7.1.0-rc.1",
     "vite": "^8.4.2"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
