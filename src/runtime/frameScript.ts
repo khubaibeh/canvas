@@ -50,6 +50,7 @@ const install = (options: Options): void => {
   const loopWindowMs = 300
   const loopCalls = 5
   const intervalMaxMs = 10000
+  const resizeNotice = "ResizeObserver loop"
   const raf = window.requestAnimationFrame.bind(window)
   const setTimer = window.setTimeout.bind(window)
   const setLoop = window.setInterval.bind(window)
@@ -91,7 +92,10 @@ const install = (options: Options): void => {
     post({ kind: "error", message })
   }
 
-  window.addEventListener("error", (event) => fail(event.message || "unknown error"))
+  window.addEventListener("error", (event) => {
+    const message = event.message || "unknown error"
+    if (!message.startsWith(resizeNotice)) fail(message)
+  })
   window.addEventListener("unhandledrejection", (event) => fail(`unhandled rejection: ${String(event.reason)}`))
 
   const capture = options.mode === "capture"
