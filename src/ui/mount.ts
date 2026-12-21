@@ -159,6 +159,7 @@ export const mountUi = (host: HTMLElement, app: App): (() => void) => {
     restoreRuntime(app, saved.runtime)
     if (applyLink(readLink(), "jump")) return
     if (saved.view !== null) app.setView(saved.view)
+    else app.fit({ animate: false })
   }
   app.on("frames", () => {
     restore()
