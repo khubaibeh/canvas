@@ -2,7 +2,7 @@
 
 See all the HTML designs your agent makes on one board. canvas uses little memory, even with many designs.
 
-<img src="docs/canvas.gif" width="100%" alt="The board shows five screens of a ferry app. A file changes and every screen changes color. Then one screen opens on the board, and one opens in full screen at phone size.">
+<img src="docs/demo.gif" width="100%" alt="The board shows five screens of a ferry app. A file changes and every screen changes color. Then one screen opens on the board, and one opens in full screen at phone size.">
 
 ## Why
 
