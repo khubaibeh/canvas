@@ -32,7 +32,7 @@ import { type Board, type CaptureKind, type Frame, type FrameId, isControllable,
 
 const defaultLiveMax = 3
 const defaultMinWidth = 240
-const defaultMemoryMB = 192
+const defaultMemoryMB = 96
 const autoHeightFallback = 900
 const fitPad = 40
 const focusMaxZoom = 2
@@ -58,6 +58,7 @@ interface Entry {
 
 export interface Server {
   readonly base: string
+  readonly fullBase: string
   readonly index: DesignIndex
 }
 
@@ -79,11 +80,21 @@ const rectOf = (frame: Frame): Rect => ({ x: frame.x, y: frame.y, width: frame.w
 const hashOf = (spec: FrameSpec, index: DesignIndex | null): string =>
   spec.origin.kind === "design" ? (index?.designs.get(spec.origin.file)?.hash ?? "0") : "0"
 
+const findFullBase = async (base: string): Promise<string> => {
+  const { protocol, hostname, port } = new URL(base, location.href)
+  if (hostname !== "localhost" && hostname !== "127.0.0.1") return base
+  const own = `${protocol}//designs.localhost${port === "" ? "" : `:${port}`}`
+  return fetch(`${own}/_designs/ready`, { mode: "no-cors", cache: "no-store" }).then(() => own, () => base)
+}
+
 export const findServer = async (option: BoardConfig["server"]): Promise<Server | null> => {
   if (option === false) return null
   const base = option === "auto" || option === undefined ? "" : option.replace(/\/+$/, "")
-  const index = await fetchDesigns(base).catch((error: unknown) => (base === "" ? null : Promise.reject(error)))
-  return index === null ? null : { base, index }
+  const [index, fullBase] = await Promise.all([
+    fetchDesigns(base).catch((error: unknown) => (base === "" ? null : Promise.reject(error))),
+    findFullBase(base)
+  ])
+  return index === null ? null : { base, fullBase, index }
 }
 
 export interface BoardApp extends App {
@@ -97,6 +108,7 @@ export const makeApp = (host: HTMLElement, config: BoardConfig, server: Server |
   const minWidth = config.live?.minWidth ?? defaultMinWidth
   const memoryMB = config.tiles?.memoryMB ?? defaultMemoryMB
   const serverBase = server === null ? null : server.base
+  const fullBase = server === null ? null : server.fullBase
   let index = server === null ? null : server.index
   let resolved: Resolved = resolveConfig(config, index)
   let entries = new Map<FrameId, Entry>()
@@ -691,7 +703,7 @@ export const makeApp = (host: HTMLElement, config: BoardConfig, server: Server |
       const frameId = asId(id)
       const entry = entries.get(frameId)
       if (entry === undefined) throw new Error(`no frame "${id}"`)
-      const viewer = new ViewerFrame(container, entry.frame, entry.settings.motion === "pause", channel, serverBase, {
+      const viewer = new ViewerFrame(container, entry.frame, entry.settings.motion === "pause", channel, fullBase, {
         report: (report) => liveReport(frameId, report),
         failed: (error) => loadFailed(frameId, error)
       })

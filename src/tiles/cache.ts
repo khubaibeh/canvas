@@ -61,6 +61,16 @@ export class TileCache {
     this.frames.delete(id)
   }
 
+  trim(id: FrameId, shown: number, overview: number): void {
+    const levels = this.frames.get(id)
+    if (levels === undefined) return
+    for (const [scale, level] of levels) {
+      if (scale === overview) continue
+      for (const [spot, entry] of level) if (scale !== shown || entry.used !== this.tick) this.remove(level, spot)
+      if (level.size === 0) levels.delete(scale)
+    }
+  }
+
   clear(): void {
     for (const id of [...this.frames.keys()]) this.dropFrame(id)
   }

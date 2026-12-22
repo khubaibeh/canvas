@@ -15,7 +15,7 @@ export class ProbeIndex {
   private readonly capturerOf: (frame: Frame) => Capturer | null
   private readonly known = new Map<string, Probe>()
   private readonly waiting = new Map<string, Frame>()
-  private readonly asked = new Set<string>()
+  private readonly asked = new Map<string, Frame>()
   private readonly busy = new Map<Capturer, number>()
   private readonly arrived: (frame: Frame, probe: Probe) => void
 
@@ -41,6 +41,13 @@ export class ProbeIndex {
     this.pump()
   }
 
+  forget(frame: Frame): void {
+    const key = keyOf(frame)
+    this.waiting.delete(key)
+    this.asked.delete(key)
+    this.known.delete(key)
+  }
+
   close(): void {
     this.waiting.clear()
   }
@@ -53,15 +60,17 @@ export class ProbeIndex {
       this.waiting.delete(key)
       if (capturer === null) continue
       this.busy.set(capturer, used + 1)
-      this.asked.add(key)
+      this.asked.set(key, frame)
       capturer
         .probe(frame)
         .catch((error: unknown): Probe => ({ kind: "failed", error: `capture failed: ${error instanceof Error ? error.message : String(error)}` }))
         .then((probe) => {
           this.busy.set(capturer, (this.busy.get(capturer) ?? 1) - 1)
-          this.asked.delete(key)
-          this.known.set(key, probe)
-          this.arrived(frame, probe)
+          if (this.asked.get(key) === frame) {
+            this.asked.delete(key)
+            this.known.set(key, probe)
+            this.arrived(frame, probe)
+          }
           this.pump()
         })
     }

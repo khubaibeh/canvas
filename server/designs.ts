@@ -195,6 +195,11 @@ export const makeDesigns = (root: string, served: string | null): Designs => {
     }
     if (path === "index.json") return sendIndex(res)
     if (path === "events") return follow(req, res)
+    if (path === "ready") {
+      res.statusCode = 204
+      res.end()
+      return
+    }
     sendFile(req, res, path, params)
   }
 

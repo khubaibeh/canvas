@@ -1,9 +1,12 @@
 import type { Frame } from "../board/frame.ts"
 import { frameScriptTag, injectHead, type ScriptMode } from "./frameScript.ts"
 
-export type FrameDoc = { readonly kind: "src"; readonly src: string } | { readonly kind: "srcdoc"; readonly html: string }
+export type FrameDoc = { readonly kind: "src"; readonly src: string; readonly allow: string } | { readonly kind: "srcdoc"; readonly html: string }
 
 export type Loaded = { readonly kind: "doc"; readonly doc: FrameDoc } | { readonly kind: "failed"; readonly error: string }
+
+const designAllow =
+  "accelerometer; autoplay; camera; clipboard-read; clipboard-write; display-capture; encrypted-media; fullscreen; geolocation; gyroscope; microphone; midi; screen-wake-lock; web-share"
 
 const escapeAttr = (text: string): string => text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;")
 
@@ -25,12 +28,12 @@ export const loadDoc = (frame: Frame, mode: ScriptMode, server: string | null, s
   const origin = frame.origin
   switch (origin.kind) {
     case "design":
-      if (server !== null) return Promise.resolve({ kind: "doc", doc: { kind: "src", src: designSrc(server, origin.file, frame, mode) } })
+      if (server !== null) return Promise.resolve({ kind: "doc", doc: { kind: "src", src: designSrc(server, origin.file, frame, mode), allow: designAllow } })
       return fetchDoc(new URL(origin.url, location.href).href, frame, mode, signal)
     case "same":
       return fetchDoc(new URL(origin.url, location.href).href, frame, mode, signal)
     case "external":
-      return Promise.resolve({ kind: "doc", doc: { kind: "src", src: origin.url } })
+      return Promise.resolve({ kind: "doc", doc: { kind: "src", src: origin.url, allow: "" } })
     case "inline":
       return Promise.resolve({ kind: "doc", doc: { kind: "srcdoc", html: injectHead(origin.html, frameScriptTag(frame.state, mode)) } })
   }
@@ -39,6 +42,7 @@ export const loadDoc = (frame: Frame, mode: ScriptMode, server: string | null, s
 export const applyDoc = (iframe: HTMLIFrameElement, doc: FrameDoc): void => {
   if (doc.kind === "src") {
     iframe.removeAttribute("srcdoc")
+    iframe.allow = doc.allow
     iframe.src = doc.src
   } else {
     iframe.removeAttribute("src")

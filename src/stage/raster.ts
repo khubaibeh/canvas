@@ -8,6 +8,7 @@ import { bucketFor, neighborScales, overviewScale, scaleAbove, tileRange, touche
 import { TileQueue } from "../tiles/queue.ts"
 
 const zoomSettleMs = 150
+const restMs = 3000
 const maxWants = 96
 const imageScale = 1
 
@@ -59,6 +60,7 @@ export class RasterStage {
   private dpr = 1
   private settled: number
   private settleTimer: ReturnType<typeof setTimeout> | null = null
+  private restTimer: ReturnType<typeof setTimeout> | null = null
   private raf = 0
   private closed = false
   private readonly unwatch: () => void
@@ -93,6 +95,7 @@ export class RasterStage {
     this.closed = true
     this.unwatch()
     if (this.settleTimer !== null) clearTimeout(this.settleTimer)
+    if (this.restTimer !== null) clearTimeout(this.restTimer)
     if (this.raf !== 0) cancelAnimationFrame(this.raf)
     this.queue.want([])
     this.cache.clear()
@@ -110,15 +113,11 @@ export class RasterStage {
   setBoard(board: Board): void {
     for (const frame of this.board.frames) {
       const next = board.byId.get(frame.id)
-      if (next === undefined) {
-        this.queue.forget(frame)
-        this.cache.dropFrame(frame.id)
-      } else if (next.capture !== frame.capture) {
-        this.queue.forget(frame)
-        this.cache.dropFrame(frame.id)
-      } else if (next.rev !== frame.rev) {
-        this.queue.forget(frame)
-      }
+      const recaptured = next === undefined || next.capture !== frame.capture
+      if (!recaptured && next.rev === frame.rev) continue
+      this.queue.forget(frame)
+      this.probes.forget(frame)
+      if (recaptured) this.cache.dropFrame(frame.id)
     }
     this.board = board
     this.invalidate()
@@ -159,6 +158,20 @@ export class RasterStage {
     })
   }
 
+  private restSoon(): void {
+    if (this.restTimer !== null) clearTimeout(this.restTimer)
+    this.restTimer = setTimeout(() => {
+      if (this.queue.inFlight > 0) return this.restSoon()
+      this.restTimer = null
+      for (const frame of this.board.frames) this.cache.trim(frame.id, this.scaleOf(frame), overviewScale(frame))
+      this.options.changed()
+    }, restMs)
+  }
+
+  private scaleOf(frame: Frame): number {
+    return Math.max(frame.tiling === "image" ? imageScale : this.settled, overviewScale(frame))
+  }
+
   private render(): void {
     const view = this.camera.view
     const grid = pixelGrid(view, this.dpr)
@@ -184,7 +197,7 @@ export class RasterStage {
         continue
       }
       const overview = overviewScale(frame)
-      const scale = Math.max(frame.tiling === "image" ? imageScale : this.settled, overview)
+      const scale = this.scaleOf(frame)
       const base = this.cache.get(frame.id, overview, 0, 0)
       if (base === undefined || base.rev !== frame.rev) overviews.push({ frame, scale: overview, col: 0, row: 0 })
       this.drawFrame(frame, scale, overview, base, grid, box, cx, cy, visible)
@@ -216,6 +229,7 @@ export class RasterStage {
     const later = overviews.length === 0 && visible.length === 0 ? [...ahead, ...ring] : ring
     const byDistance = (a: Want, b: Want): number => a.distance - b.distance
     this.queue.want([...overviews, ...[...visible.sort(byDistance), ...later.sort(byDistance)].map((want) => want.request)].slice(0, maxWants))
+    this.restSoon()
   }
 
   private distance(frame: Frame, scale: number, col: number, row: number, cx: number, cy: number): number {

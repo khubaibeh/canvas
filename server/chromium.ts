@@ -11,6 +11,7 @@ import { captureRev, frameKey, frameScript } from "../src/runtime/frameScript.ts
 import { designHash, designsBase } from "./designs.ts"
 
 const maxPages = 8
+const idleMs = 15000
 const workers = 4
 const openings = 4
 const freezeTimeoutMs = 60000
@@ -237,7 +238,7 @@ export const makeCapture = ({ designsRoot, cacheDir, origin, log }: CaptureOptio
   const limitOpening = makeLimiter(openings)
   let browser: Promise<Browser> | null = null
   let context: Promise<BrowserContext> | null = null
-  let clock = 0
+  let sweeping: ReturnType<typeof setTimeout> | null = null
 
   const contextOf = (): Promise<BrowserContext> => {
     if (context !== null) return context
@@ -301,18 +302,35 @@ export const makeCapture = ({ designsRoot, cacheDir, origin, log }: CaptureOptio
   }
 
   const touch = (sheet: Sheet) => {
-    clock += 1
-    sheet.used = clock
+    sheet.used = performance.now()
+    sweeping ??= setTimeout(sweep, idleMs)
+  }
+
+  const drop = (sheet: Sheet) => {
+    sheets.delete(sheet.key)
+    void sheet.live.then((live) => (live.kind === "open" ? live.page.close() : undefined)).catch(() => undefined)
+  }
+
+  const closeBrowser = () => {
+    const closing = browser
+    browser = null
+    context = null
+    if (closing !== null) void closing.then((launched) => launched.close()).catch(() => undefined)
+  }
+
+  const sweep = () => {
+    sweeping = null
+    if (sheets.size === 0) return closeBrowser()
+    const before = performance.now() - idleMs
+    for (const sheet of sheets.values()) if (sheet.started && sheet.users.size === 0 && sheet.used <= before) drop(sheet)
+    sweeping = setTimeout(sweep, idleMs)
   }
 
   const evict = () => {
     const started = [...sheets.values()].filter((sheet) => sheet.started)
     if (started.length < maxPages) return
     const idle = started.filter((sheet) => sheet.users.size === 0).sort((a, b) => a.used - b.used)
-    for (const sheet of idle.slice(0, started.length - maxPages + 1)) {
-      sheets.delete(sheet.key)
-      void sheet.live.then((live) => (live.kind === "open" ? live.page.close() : undefined)).catch(() => undefined)
-    }
+    for (const sheet of idle.slice(0, started.length - maxPages + 1)) drop(sheet)
   }
 
   const sheetOf = (query: FrameQuery, turn: Turn): Sheet => {
@@ -454,11 +472,9 @@ export const makeCapture = ({ designsRoot, cacheDir, origin, log }: CaptureOptio
   }
 
   const close = () => {
-    const closing = browser
-    browser = null
-    context = null
+    if (sweeping !== null) clearTimeout(sweeping)
     sheets.clear()
-    if (closing !== null) void closing.then((launched) => launched.close(), () => undefined)
+    closeBrowser()
   }
 
   return { tile, probes, close }

@@ -3,9 +3,15 @@ import { captureRev } from "../runtime/frameScript.ts"
 import type { Capturer, Probe } from "./capture.ts"
 
 interface Ask {
+  readonly key: string
   readonly query: string
   readonly resolve: (probe: Probe) => void
   readonly reject: (reason: unknown) => void
+}
+
+interface Stream {
+  readonly controller: AbortController
+  readonly left: Set<string>
 }
 
 const maxStreams = 3
@@ -56,8 +62,8 @@ const parseReply = (line: string): { readonly at: number; readonly probe: Probe 
   return { at: body.at, probe: parseProbe(body) }
 }
 
-const readReplies = async (base: string, asks: ReadonlyArray<Ask>): Promise<void> => {
-  const response = await fetch(`${base}/_capture/probes`, { method: "POST", body: JSON.stringify(asks.map((ask) => ask.query)) })
+const readReplies = async (base: string, asks: ReadonlyArray<Ask>, { controller, left }: Stream): Promise<void> => {
+  const response = await fetch(`${base}/_capture/probes`, { method: "POST", body: JSON.stringify(asks.map((ask) => ask.query)), signal: controller.signal })
   if (!response.ok || response.body === null) throw new Error(`chromium probes: ${response.status}`)
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
@@ -67,38 +73,52 @@ const readReplies = async (base: string, asks: ReadonlyArray<Ask>): Promise<void
     rest = lines.pop() ?? ""
     for (const line of lines) {
       const { at, probe } = parseReply(line)
-      asks[at]?.resolve(probe)
+      const ask = asks[at]
+      if (ask === undefined) continue
+      left.delete(ask.key)
+      ask.resolve(probe)
     }
   }
 }
 
-const makeProber = (base: string): Capturer["probe"] => {
+const makeProber = (base: string): Pick<Capturer, "probe" | "forget"> => {
+  const streams = new Set<Stream>()
   let waiting: Array<Ask> = []
-  let streams = 0
   let queued = false
+
+  const keyOf = (frame: Frame): string => `${frame.id}|${frame.rev}`
 
   const flush = (): void => {
     queued = false
-    if (waiting.length === 0 || streams >= maxStreams) return
+    if (waiting.length === 0 || streams.size >= maxStreams) return
     const asks = waiting
     waiting = []
-    streams += 1
-    void readReplies(base, asks)
+    const stream: Stream = { controller: new AbortController(), left: new Set(asks.map((ask) => ask.key)) }
+    streams.add(stream)
+    void readReplies(base, asks, stream)
       .then(() => new Error("the capture server stopped"), (error: unknown) => error)
       .then((reason) => {
         for (const ask of asks) ask.reject(reason)
-        streams -= 1
+        streams.delete(stream)
         flush()
       })
   }
 
-  return (frame) =>
-    new Promise((resolve, reject) => {
-      waiting.push({ query: queryOf(frame), resolve, reject })
-      if (queued) return
-      queued = true
-      queueMicrotask(flush)
-    })
+  return {
+    probe: (frame) =>
+      new Promise((resolve, reject) => {
+        waiting.push({ key: keyOf(frame), query: queryOf(frame), resolve, reject })
+        if (queued) return
+        queued = true
+        queueMicrotask(flush)
+      }),
+    forget(frame) {
+      const key = keyOf(frame)
+      for (const ask of waiting) if (ask.key === key) ask.reject(new DOMException(`probe: ${frame.id} was forgotten`, "AbortError"))
+      waiting = waiting.filter((ask) => ask.key !== key)
+      for (const { controller, left } of streams) if (left.delete(key) && left.size === 0) controller.abort()
+    }
+  }
 }
 
 export const makeChromiumCapturer = (base: string): Capturer => ({
@@ -110,7 +130,6 @@ export const makeChromiumCapturer = (base: string): Capturer => ({
     if (!response.ok) throw new Error(`chromium tile ${urlOf(frame)} ${scale}/${col}/${row}: ${response.status}`)
     return createImageBitmap(await response.blob())
   },
-  probe: makeProber(base),
-  forget() {},
+  ...makeProber(base),
   close() {}
 })

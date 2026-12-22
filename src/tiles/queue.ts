@@ -54,6 +54,7 @@ export class TileQueue {
       job.controller.abort()
       this.running.delete(key)
     }
+    for (const key of this.failed) if (key.startsWith(prefix)) this.failed.delete(key)
     this.capturerOf(frame)?.forget(frame)
   }
 

@@ -69,6 +69,8 @@ The board takes each frame's name from the page's `<title>`, or from the file na
 
 canvas listens on `127.0.0.1` only, so other computers can't reach it.
 
+Full screen loads pages from `designs.localhost`, so the browser frees their memory when you close them. These pages don't share `localStorage` with pages on the board.
+
 ## Work on canvas
 
 ```sh
