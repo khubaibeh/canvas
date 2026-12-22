@@ -35,7 +35,6 @@ const tileEnd = (start: number, pixels: number, scale: number, length: number): 
 export interface RasterOptions {
   readonly memoryMB: number
   readonly capturerOf: (frame: Frame) => Capturer | null
-  readonly canTile: (frame: Frame) => boolean
   readonly changed: () => void
 }
 
@@ -192,13 +191,18 @@ export class RasterStage {
     for (const frame of this.board.frames) {
       if (!touches(frame, box)) continue
       placed.push(frame)
-      if (frame.tiling === "none" || !this.options.canTile(frame)) {
+      const probe = this.probes.result(frame)
+      if (frame.tiling === "none" || probe?.kind === "failed") {
         this.drawPlaceholder(frame, grid)
         continue
       }
       const overview = overviewScale(frame)
       const scale = this.scaleOf(frame)
       const base = this.cache.get(frame.id, overview, 0, 0)
+      if (probe === undefined) {
+        this.drawFrame(frame, scale, overview, base, grid, box, cx, cy, [])
+        continue
+      }
       if (base === undefined || base.rev !== frame.rev) overviews.push({ frame, scale: overview, col: 0, row: 0 })
       this.drawFrame(frame, scale, overview, base, grid, box, cx, cy, visible)
       const world = tilePx / scale

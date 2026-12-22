@@ -251,12 +251,9 @@ export const makeApp = (host: HTMLElement, config: BoardConfig, server: Server |
 
   const probeOf = (frame: Frame): Probe | undefined => probes.result(frame)
 
-  const canTile = (frame: Frame): boolean => probeOf(frame)?.kind === "ok"
-
   const raster = new RasterStage(canvas, camera, probes, board, {
     memoryMB,
     capturerOf,
-    canTile,
     changed: notifyStats
   })
 
